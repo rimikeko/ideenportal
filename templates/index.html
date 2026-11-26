@@ -1,11 +1,11 @@
 {% extends "base.html" %}{% block title %}{{ 'Meine Ideen' if mine_f else 'Übersicht' }}{% endblock %}
 {% block content %}
-<h1>{% if campaign %}Kampagne: {{ campaign.title }}{% elif mine_f %}Meine Ideen{% elif sort == 'score' %}Rangliste nach Gesamtwert{% else %}Ideenübersicht{% endif %}</h1>
+<h1>{% if campaign %}Kampagne: {{ campaign.title }}{% elif mine_f %}Meine Ideen{% elif sort == 'score' %}Ranking nach Score{% else %}Ideenübersicht{% endif %}</h1>
 {% if campaign %}
 <div class="card campaign-head">
   <p><b>Problemstellung:</b> {{ campaign.problem }}</p>
   {% if campaign.focus %}<p class="small">{{ campaign.focus }}</p>{% endif %}
-  <p class="small muted">Auftraggeber:in {{ campaign.sponsor_name }}{% if campaign.deadline %} · Einreichung bis {{ campaign.deadline }}{% endif %}</p>
+  <p class="small muted">Sponsor:in {{ campaign.sponsor_name }}{% if campaign.deadline %} · Einreichung bis {{ campaign.deadline }}{% endif %}</p>
   <a class="btn" href="{{ url_for('idea_new', kampagne=campaign.id) }}">Idee zu dieser Kampagne einreichen</a>
   <a class="small" style="margin-left:10px" href="{{ url_for('index') }}">alle Ideen anzeigen</a>
 </div>
@@ -76,14 +76,14 @@
       {% for k,(l,_) in STATUS.items() %}<option value="{{ k }}" {% if k == status_f %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
     <select name="kampagne"><option value="">Alle Kampagnen</option>
       {% for c in campaigns %}<option value="{{ c.id }}" {% if c.id|string == camp_f %}selected{% endif %}>{{ c.title }}</option>{% endfor %}</select>
-    <select name="sort"><option value="neu">Neueste zuerst</option><option value="score" {% if sort=='score' %}selected{% endif %}>Höchster Gesamtwert zuerst</option><option value="unterstuetzung" {% if sort=='unterstuetzung' %}selected{% endif %}>Meiste Unterstützung</option></select>
+    <select name="sort"><option value="neu">Neueste zuerst</option><option value="score" {% if sort=='score' %}selected{% endif %}>Bester Score zuerst</option><option value="unterstuetzung" {% if sort=='unterstuetzung' %}selected{% endif %}>Meiste Unterstützung</option></select>
     <button class="btn secondary">Filtern</button>
     {% if q or cat_f or status_f or camp_f or sort != 'neu' %}<a class="reset small" href="{{ url_for('index', meine=1 if mine_f else None) }}">Filter zurücksetzen</a>{% endif %}
   </form>
   {% if ideas %}
   <div class="table-wrap">
   <table>
-    <thead><tr><th>#</th><th>Idee</th><th>Kategorie</th><th>Status</th><th class="num" title="Unterstützungen">👍</th><th class="num" title="Kommentare">💬</th><th class="num">Bewertungen</th><th class="num">Gesamtwert</th></tr></thead>
+    <thead><tr><th>#</th><th>Idee</th><th>Kategorie</th><th>Status</th><th class="num" title="Unterstützungen">👍</th><th class="num" title="Kommentare">💬</th><th class="num">Bewertungen</th><th class="num">Score</th></tr></thead>
     <tbody>
     {% for i in ideas %}
       <tr>

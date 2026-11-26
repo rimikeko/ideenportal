@@ -22,7 +22,7 @@
     <a href="{{ url_for('index') }}" class="{{ 'active' if ep in ('index', 'idea_detail', 'idea_edit') and not ranking and not mine }}">Übersicht</a>
     <a href="{{ url_for('index', meine=1) }}" class="{{ 'active' if mine }}">Meine Ideen</a>
     <a href="{{ url_for('idea_new') }}" class="{{ 'active' if ep == 'idea_new' }}">Idee einreichen</a>
-    <a href="{{ url_for('index', sort='score') }}" class="{{ 'active' if ranking }}">Rangliste</a>
+    <a href="{{ url_for('index', sort='score') }}" class="{{ 'active' if ranking }}">Ranking</a>
     <a href="{{ url_for('campaigns') }}" class="{{ 'active' if ep == 'campaigns' }}">Kampagnen</a>
     <a href="{{ url_for('circles') }}" class="{{ 'active' if ep == 'circles' }}">Benutzerkreise</a>
     {% if is_admin() %}

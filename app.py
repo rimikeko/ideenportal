@@ -6,7 +6,7 @@ Workflow:  Entwurf -> Vorprüfung -> Bewertung -> Entscheidung -> Umsetzung
   Bewertung:  Wie gut ist die Idee? Mehrere Fachleute, gewichtete Punkte je Kriterium.
   (Intern heißen Vorprüfung und Vorprüfer:in weiterhin "review"/"reviewer".)
 
-Start (Entwicklung):  python app.py                ->  Port 5050, mit automatischem Neuladen
+Start (Entwicklung):  python app.py                ->  Port 5050, mit Auto-Reload
 Start (wie die .exe): python app.py --standalone   ->  öffnet den Browser automatisch
 """
 import csv
@@ -101,7 +101,7 @@ GOALS = {
     "neu": ("Neues Produkt", "Neues Produkt oder neue Leistung für Kunden"),
     "kosten": ("Kosteneinsparung", "Kosteneinsparung – geringere Herstell-, Betriebs- oder Lebenszykluskosten des Produkts"),
     "qualitaet": ("Qualität & Zuverlässigkeit", "Höhere Qualität oder Zuverlässigkeit des Produkts"),
-    "zeit": ("Kürzere Durchlaufzeit", "Kürzere Durchlauf-, Liefer- oder Wiederaufbereitungszeit des Produkts"),
+    "zeit": ("Kürzere Durchlaufzeit", "Kürzere Durchlauf-, Liefer- oder Turnaround-Zeit des Produkts"),
     "sicherheit": ("Sicherheit & Nachhaltigkeit", "Mehr Sicherheit, einfachere Zulassung oder bessere Nachhaltigkeit des Produkts"),
 }
 
@@ -137,7 +137,7 @@ CATEGORIES = [
     "Avionik & Software",
     "Startinfrastruktur & Bodensegment",
     "Fertigung & Prozesse",
-    "Nutzlast & Dienstleistungen",
+    "Nutzlast & Services",
     "Wiederverwendbarkeit",
     "Nachhaltigkeit",
     "Sonstiges",
@@ -156,8 +156,8 @@ CRITERIA = [
      "Stehen Entwicklungs- und Einführungsaufwand in gutem Verhältnis zum erwarteten Nutzen (Ertrag oder Einsparung)?"),
     ("machbarkeit", "Technische Machbarkeit", 0.20,
      "Ist die Idee mit vertretbarem Entwicklungsrisiko technisch realisierbar?"),
-    ("strategie", "Strategische Passung", 0.10,
-     "Passt die Idee zur Produkt- und Technologieplanung und zum künftigen Bedarf unserer Kunden?"),
+    ("strategie", "Strategischer Fit", 0.10,
+     "Passt die Idee zur Produkt- und Technologie-Roadmap und zum künftigen Bedarf unserer Kunden?"),
     ("sicherheit", "Sicherheit & Zulassung", 0.10,
      "Wie gut sind Sicherheits-, Qualifikations- und Zulassungsaspekte beherrschbar? (5 = unkritisch, 1 = K.-o.)"),
     ("innovationsgrad", "Neuheit & Schutzrechte", 0.10,
@@ -310,7 +310,7 @@ def init_db(seed=True):
         users = [
             ("Max Mustermann", "Antriebsentwicklung", "einreicher"),
             ("Jonas Weber", "Fertigung", "einreicher"),
-            ("Dr. Miriam Schulz", "Systemtechnik", "reviewer"),
+            ("Dr. Miriam Schulz", "Systems Engineering", "reviewer"),
             ("Lea Fischer", "Controlling", "bewerter"),
             ("Dr. Karl Neumann", "Qualität & Sicherheit", "bewerter"),
             ("Sabine Wolf", "Innovationsmanagement", "admin"),
@@ -339,11 +339,11 @@ def _seed_ideas(db):
              status="in_bewertung", author=1, trl=4, campaign=1),
         dict(title="Digitaler Zwilling für Startvorbereitung",
              summary="Echtzeit-Simulation des Bodensegments zur Vorhersage von Countdown-Abbrüchen.",
-             problem="Ca. 30 % der Countdown-Unterbrechungen entstehen durch Auffälligkeiten an Bodenanlagen, "
+             problem="Ca. 30 % der Countdown-Holds entstehen durch Bodensystem-Anomalien, "
                      "die sich vorher in Telemetrie andeuten.",
              solution="Telemetrie der Betankungs- und Versorgungsanlagen in ein Simulationsmodell "
-                      "einspeisen und Abweichungen mit maschinellem Lernen frühzeitig melden.",
-             benefit="Weniger Countdown-Unterbrechungen und Startverschiebungen, zuverlässigere Starttermine für Kunden.",
+                      "einspeisen, Abweichungen per ML-Modell frühzeitig melden.",
+             benefit="Weniger Holds und Scrubs, höhere Startverfügbarkeit für Kunden.",
              risks="Datenqualität der Bestandsanlagen; IT-Sicherheit der Anbindung.",
              category="Startinfrastruktur & Bodensegment", goal="qualitaet", horizon="1–3 Jahre",
              effort="mittel (50–500 T€)", status="eingereicht", author=2, trl=3, campaign=None),
@@ -534,7 +534,7 @@ def weighted_score(row):
 
 
 def idea_scores(idea_id):
-    """Liefert (Einzelbewertungen, Gesamtwert, Mittel je Kriterium, Streuung je Kriterium)."""
+    """Liefert (Einzelbewertungen, Score, Mittel je Kriterium, Streuung je Kriterium)."""
     evals = get_db().execute(
         """SELECT e.*, u.name AS evaluator_name, u.department AS evaluator_department
            FROM evaluations e JOIN users u ON u.id = e.evaluator_id
@@ -659,7 +659,7 @@ def next_step_hint(idea, can, own):
 
 
 def score_hidden(idea, evaluated):
-    """Laufenden Gesamtwert verbergen, solange ich die Idee noch selbst bewerten soll (gegen Ankereffekte)."""
+    """Laufenden Score verbergen, solange ich die Idee noch selbst bewerten soll (gegen Ankereffekte)."""
     return (idea["status"] == "in_bewertung" and not is_admin() and g.user["role"] == "bewerter"
             and idea["author_id"] != g.user["id"] and not evaluated)
 
@@ -1238,7 +1238,7 @@ def campaigns():
             abort(403)
         f = {k: (request.form.get(k) or "").strip() for k in ("title", "problem", "focus", "sponsor_id", "deadline")}
         if not f["title"] or not f["problem"] or not f["sponsor_id"].isdigit():
-            flash("Bitte Titel, Problemstellung und Auftraggeber:in angeben.", "error")
+            flash("Bitte Titel, Problemstellung und Sponsor:in angeben.", "error")
         else:
             db.execute("""INSERT INTO campaigns (title, problem, focus, sponsor_id, deadline, created_at)
                           VALUES (?,?,?,?,?,?)""", (f["title"], f["problem"], f["focus"],
@@ -1272,7 +1272,7 @@ def campaign_edit(cid):
     else:
         f = {k: (request.form.get(k) or "").strip() for k in ("title", "problem", "focus", "sponsor_id", "deadline")}
         if not f["title"] or not f["problem"] or not f["sponsor_id"].isdigit():
-            flash("Bitte Titel, Problemstellung und Auftraggeber:in angeben.", "error")
+            flash("Bitte Titel, Problemstellung und Sponsor:in angeben.", "error")
             return redirect(url_for("campaigns"))
         db.execute("UPDATE campaigns SET title=?, problem=?, focus=?, sponsor_id=?, deadline=? WHERE id=?",
                    (f["title"], f["problem"], f["focus"], int(f["sponsor_id"]), f["deadline"] or None, cid))
@@ -1436,7 +1436,7 @@ def export_csv():
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
     w.writerow(["ID", "Titel", "Kategorie", "Hauptziel", "Status", "Einreicher", "Abteilung", "Eingereicht",
-                "Sichtbarkeit", "TRL", "Unterstützungen", "Anzahl Bewertungen", "Gesamtwert"] + [c[1] for c in CRITERIA])
+                "Sichtbarkeit", "TRL", "Unterstützungen", "Anzahl Bewertungen", "Score"] + [c[1] for c in CRITERIA])
     for r in rows:
         evals, total, per, _ = idea_scores(r["id"])
         w.writerow([r["id"], r["title"], r["category"], GOALS[r["goal"]][0] if r["goal"] in GOALS else "",

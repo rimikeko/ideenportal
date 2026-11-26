@@ -147,7 +147,7 @@
   {% if can.evaluate %}
   <form id="bewertung" class="card" method="post" action="{{ url_for('idea_evaluate', idea_id=idea.id) }}">
     <h2>{{ 'Meine Bewertung ändern' if my_eval else 'Bewertung abgeben' }}</h2>
-    <p class="small">Die Bewertung beurteilt, <b>wie gut</b> die Idee ist. Mehrere Fachleute bewerten unabhängig voneinander; daraus entsteht der Gesamtwert, auf dessen Basis das Innovationsmanagement entscheidet.</p>
+    <p class="small">Die Bewertung beurteilt, <b>wie gut</b> die Idee ist. Mehrere Fachleute bewerten unabhängig voneinander; daraus entsteht der Score, auf dessen Basis das Innovationsmanagement entscheidet.</p>
     {% if idea.goal in GOALS %}<p class="scope small"><b>Hauptziel dieser Idee:</b> {{ GOALS[idea.goal][1] }}. Daran bemisst sich das Kriterium „Wirkung auf das Hauptziel“.</p>{% endif %}
     <p class="muted small">Skala 1 (sehr schwach) bis 5 (sehr stark). Wählen Sie „k. A.“, wenn Sie ein Kriterium fachlich nicht beurteilen können – es wird dann aus Ihrer Bewertung herausgerechnet (mind. 4 Kriterien nötig). Die Einzelbewertungen anderer sehen Sie erst nach Abgabe Ihrer eigenen.</p>
     {% for key, label, weight, question in CRITERIA %}
@@ -169,7 +169,7 @@
   {% if can.decide %}
   <form id="entscheidung" class="card" method="post" action="{{ url_for('idea_decide', idea_id=idea.id) }}">
     <h2>Entscheidung</h2>
-    <p class="muted small">Es {{ 'liegt' if evals|length == 1 else 'liegen' }} {{ anzahl(evals|length, 'Bewertung', 'Bewertungen') }} vor{% if total is not none %}, Gesamtwert {{ '%.2f'|format(total) }}{% endif %} · {{ anzahl(supporters|length, 'Unterstützung', 'Unterstützungen') }}.{% if evals|length < 2 %} <b>Empfehlung: mindestens 2 Bewertungen abwarten.</b>{% endif %}</p>
+    <p class="muted small">Es {{ 'liegt' if evals|length == 1 else 'liegen' }} {{ anzahl(evals|length, 'Bewertung', 'Bewertungen') }} vor{% if total is not none %}, Score {{ '%.2f'|format(total) }}{% endif %} · {{ anzahl(supporters|length, 'Unterstützung', 'Unterstützungen') }}.{% if evals|length < 2 %} <b>Empfehlung: mindestens 2 Bewertungen abwarten.</b>{% endif %}</p>
     {% if ko_flag %}<p class="flash error small">K.-o.-Hinweis: Mindestens eine Bewertung stuft „Sicherheit & Zulassung“ mit 1 ein. Bitte vor einer Annahme klären.</p>{% endif %}
     <div class="radio-row">
       <label><input type="radio" name="decision" value="angenommen" required> Annehmen</label>
@@ -232,7 +232,7 @@
     </form>
     {% endif %}
     {% if supporters %}<p class="small muted" style="margin:8px 0 0">{{ supporters|map(attribute='name')|join(', ') }}</p>{% endif %}
-    <p class="small muted" style="margin:6px 0 0">Zuspruch aus der Belegschaft – fließt nicht in die Bewertung der Fachleute ein.</p>
+    <p class="small muted" style="margin:6px 0 0">Signal aus der Belegschaft – fließt nicht in den Experten-Score ein.</p>
   </div>
   {% endif %}
 
@@ -256,7 +256,7 @@
   <div id="ergebnis" class="card">
     <h2>Bewertung</h2>
     {% if score_hidden %}
-    <p class="muted">{{ anzahl(evals|length, 'Bewertung', 'Bewertungen') }} abgegeben. Gesamtwert und Einzelbewertungen sehen Sie nach Abgabe Ihrer eigenen Bewertung.</p>
+    <p class="muted">{{ anzahl(evals|length, 'Bewertung', 'Bewertungen') }} abgegeben. Score und Einzelbewertungen sehen Sie nach Abgabe Ihrer eigenen Bewertung.</p>
     {% else %}
     <div class="score-big">{{ '%.2f'|format(total) }} <small>/ 5 · {{ anzahl(evals|length, 'Bewertung', 'Bewertungen') }}</small></div>
     {% endif %}
