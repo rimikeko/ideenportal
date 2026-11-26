@@ -1,9 +1,12 @@
 """Ideenportal Produktinnovation – Prototyp.
 
-Workflow:  Entwurf -> Eingereicht -> Review -> In Bewertung -> Entscheidung
-           (Review kann zur Überarbeitung zurückgeben oder ablehnen)
+Workflow:  Entwurf -> Vorprüfung -> Bewertung -> Entscheidung -> Umsetzung
+  Vorprüfung: Ist die Idee bewertungsreif? Eine Person, formale K.-o.-Checkliste, Ja/Nein.
+              Kann zur Überarbeitung zurückgeben oder aus formalen Gründen ablehnen.
+  Bewertung:  Wie gut ist die Idee? Mehrere Fachleute, gewichtete Punkte je Kriterium.
+  (Intern heißen Vorprüfung und Vorprüfer:in weiterhin "review"/"reviewer".)
 
-Start (Entwicklung):  python app.py                ->  http://127.0.0.1:5050 (mit Auto-Reload)
+Start (Entwicklung):  python app.py                ->  Port 5050, mit automatischem Neuladen
 Start (wie die .exe): python app.py --standalone   ->  öffnet den Browser automatisch
 """
 import csv
@@ -71,14 +74,14 @@ app.secret_key = _secret_key()
 # --------------------------------------------------------------------------
 ROLES = {
     "einreicher": "Einreicher:in",
-    "reviewer": "Reviewer:in",
+    "reviewer": "Vorprüfer:in",
     "bewerter": "Bewerter:in",
     "admin": "Innovationsmanagement",
 }
 
 STATUS = {
     "entwurf": ("Entwurf", "grey"),
-    "eingereicht": ("Eingereicht – wartet auf Review", "blue"),
+    "eingereicht": ("Eingereicht – wartet auf Vorprüfung", "blue"),
     "ueberarbeitung": ("Überarbeitung angefordert", "amber"),
     "in_bewertung": ("In Bewertung", "violet"),
     "angenommen": ("Angenommen – Umsetzung offen", "green"),
@@ -86,8 +89,21 @@ STATUS = {
     "umgesetzt": ("Umgesetzt", "green"),
     "zurueckgestellt": ("Zurückgestellt", "amber"),
     "abgelehnt": ("Abgelehnt", "red"),
+    "weitergeleitet": ("An Vorschlagswesen weitergeleitet", "grey"),
 }
-CLOSED = ("umgesetzt", "zurueckgestellt", "abgelehnt")
+CLOSED = ("umgesetzt", "zurueckgestellt", "abgelehnt", "weitergeleitet")
+
+# Das Portal ist für Produktinnovation. Jede Idee muss ein produktbezogenes Hauptziel haben.
+# Vorschläge ohne Produktbezug (Arbeitsplatz, Organisation, allgemeine Abläufe) gehören ins
+# betriebliche Vorschlagswesen und werden in der Vorprüfung dorthin weitergeleitet.
+GOALS = {
+    "produkt": ("Produktverbesserung", "Produktverbesserung – mehr Leistung, Funktion oder Nutzen für Kunden"),
+    "neu": ("Neues Produkt", "Neues Produkt oder neue Leistung für Kunden"),
+    "kosten": ("Kosteneinsparung", "Kosteneinsparung – geringere Herstell-, Betriebs- oder Lebenszykluskosten des Produkts"),
+    "qualitaet": ("Qualität & Zuverlässigkeit", "Höhere Qualität oder Zuverlässigkeit des Produkts"),
+    "zeit": ("Kürzere Durchlaufzeit", "Kürzere Durchlauf-, Liefer- oder Wiederaufbereitungszeit des Produkts"),
+    "sicherheit": ("Sicherheit & Nachhaltigkeit", "Mehr Sicherheit, einfachere Zulassung oder bessere Nachhaltigkeit des Produkts"),
+}
 
 # Bearbeitungsfristen je Status in Tagen (Service-Level gegenüber Einreichenden)
 DEADLINES = {"eingereicht": 14, "in_bewertung": 21, "angenommen": 30}
@@ -105,8 +121,10 @@ TRL = {
     9: "System im Einsatz bewährt",
 }
 
-# Review: Prüfpunkte, die für eine Freigabe bestätigt sein müssen (K.-o.-Prüfung)
+# Vorprüfung: Prüfpunkte, die für eine Freigabe bestätigt sein müssen (formale K.-o.-Prüfung, keine Qualitätsaussage)
 REVIEW_CHECKS = [
+    ("produktbezug", "Produktbezug: Die Idee verbessert unsere Produkte oder Leistungen (z. B. Kosten, Qualität, "
+                     "Leistungsfähigkeit) – kein reines Arbeitsplatz- oder Organisationsthema"),
     ("vollstaendig", "Beschreibung ist vollständig und verständlich"),
     ("keine_dublette", "Keine Dublette – ähnliche Ideen wurden geprüft"),
     ("sicherheit", "Keine offensichtlichen Sicherheits-K.-o.-Kriterien"),
@@ -119,7 +137,7 @@ CATEGORIES = [
     "Avionik & Software",
     "Startinfrastruktur & Bodensegment",
     "Fertigung & Prozesse",
-    "Nutzlast & Services",
+    "Nutzlast & Dienstleistungen",
     "Wiederverwendbarkeit",
     "Nachhaltigkeit",
     "Sonstiges",
@@ -130,18 +148,21 @@ EFFORTS = ["gering (< 50 T€)", "mittel (50–500 T€)", "hoch (0,5–5 Mio �
 
 # Bewertungskriterien: key, Bezeichnung, Gewicht, Leitfrage (Skala 1–5, "k. A." möglich)
 CRITERIA = [
-    ("kundennutzen", "Kunden- & Marktnutzen", 0.25,
-     "Wie groß ist der Nutzen für Kunden bzw. das Marktpotenzial?"),
+    # Die Schlüssel bleiben aus Kompatibilitätsgründen gleich; "kundennutzen" bewertet die Wirkung auf das Hauptziel.
+    ("kundennutzen", "Wirkung auf das Hauptziel", 0.30,
+     "Wie stark verbessert die Idee das Produkt beim angegebenen Hauptziel (Leistung, Kosten, Qualität, Zeit, "
+     "Sicherheit)? Wie viele Produkte oder Kunden profitieren?"),
+    ("wirtschaftlichkeit", "Wirtschaftlichkeit", 0.20,
+     "Stehen Entwicklungs- und Einführungsaufwand in gutem Verhältnis zum erwarteten Nutzen (Ertrag oder Einsparung)?"),
     ("machbarkeit", "Technische Machbarkeit", 0.20,
      "Ist die Idee mit vertretbarem Entwicklungsrisiko technisch realisierbar?"),
-    ("wirtschaftlichkeit", "Wirtschaftlichkeit", 0.20,
-     "Stehen Aufwand und erwarteter Ertrag / Einsparung in gutem Verhältnis?"),
-    ("strategie", "Strategischer Fit", 0.15,
-     "Passt die Idee zur Produkt- und Technologie-Roadmap?"),
+    ("strategie", "Strategische Passung", 0.10,
+     "Passt die Idee zur Produkt- und Technologieplanung und zum künftigen Bedarf unserer Kunden?"),
     ("sicherheit", "Sicherheit & Zulassung", 0.10,
-     "Wie gut sind Sicherheits-, Qualifikations- und Zulassungsaspekte beherrschbar? (5 = unkritisch)"),
-    ("innovationsgrad", "Innovationsgrad", 0.10,
-     "Wie neuartig ist die Idee gegenüber Stand der Technik und Wettbewerb?"),
+     "Wie gut sind Sicherheits-, Qualifikations- und Zulassungsaspekte beherrschbar? (5 = unkritisch, 1 = K.-o.)"),
+    ("innovationsgrad", "Neuheit & Schutzrechte", 0.10,
+     "Ist die Lösung neu für uns oder den Markt und verschafft sie einen Vorsprung, z. B. durch ein Patent? "
+     "Bewährte Technik aus anderen Branchen ist kein Nachteil."),
 ]
 CRITERIA_KEYS = [c[0] for c in CRITERIA]
 
@@ -164,6 +185,7 @@ CREATE TABLE IF NOT EXISTS ideas (
     benefit TEXT NOT NULL,
     risks TEXT,
     category TEXT NOT NULL,
+    goal TEXT,                                -- Hauptziel (Schlüssel aus GOALS)
     horizon TEXT,
     effort TEXT,
     status TEXT NOT NULL DEFAULT 'entwurf',
@@ -281,14 +303,18 @@ def init_db(seed=True):
         raise SystemExit(f"Die Datenbank {DB_PATH} hat ein veraltetes Schema. "
                          "Bitte die Datei löschen (Prototyp ohne Migrationen) und neu starten.")
     db.executescript(SCHEMA)
+    # Kleine Migration: Spalte "goal" (Hauptziel) für bestehende Datenbanken ergänzen
+    if "goal" not in [r[1] for r in db.execute("PRAGMA table_info(ideas)")]:
+        db.execute("ALTER TABLE ideas ADD COLUMN goal TEXT")
     if seed and db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         users = [
             ("Max Mustermann", "Antriebsentwicklung", "einreicher"),
             ("Jonas Weber", "Fertigung", "einreicher"),
-            ("Dr. Miriam Schulz", "Systems Engineering", "reviewer"),
+            ("Dr. Miriam Schulz", "Systemtechnik", "reviewer"),
             ("Lea Fischer", "Controlling", "bewerter"),
             ("Dr. Karl Neumann", "Qualität & Sicherheit", "bewerter"),
             ("Sabine Wolf", "Innovationsmanagement", "admin"),
+            ("Paul Becker", "Montage & Integration", "einreicher"),   # neu im Unternehmen, noch ohne Ideen
         ]
         db.executemany("INSERT INTO users (name, department, role) VALUES (?,?,?)", users)
         _seed_campaigns(db)
@@ -309,17 +335,17 @@ def _seed_ideas(db):
                       "inkl. konformer Kühlkanäle. Qualifikation über Heißgasprüfstand.",
              benefit="Durchlaufzeit -70 %, Kosten -35 %, weniger Fehlerquellen, bessere Kühlung.",
              risks="Qualifikation additiver Bauteile für flugkritische Anwendungen; Pulverqualität.",
-             category="Antrieb", horizon="1–3 Jahre", effort="hoch (0,5–5 Mio €)",
+             category="Antrieb", goal="kosten", horizon="1–3 Jahre", effort="hoch (0,5–5 Mio €)",
              status="in_bewertung", author=1, trl=4, campaign=1),
         dict(title="Digitaler Zwilling für Startvorbereitung",
              summary="Echtzeit-Simulation des Bodensegments zur Vorhersage von Countdown-Abbrüchen.",
-             problem="Ca. 30 % der Countdown-Holds entstehen durch Bodensystem-Anomalien, "
+             problem="Ca. 30 % der Countdown-Unterbrechungen entstehen durch Auffälligkeiten an Bodenanlagen, "
                      "die sich vorher in Telemetrie andeuten.",
              solution="Telemetrie der Betankungs- und Versorgungsanlagen in ein Simulationsmodell "
-                      "einspeisen, Abweichungen per ML-Modell frühzeitig melden.",
-             benefit="Weniger Holds und Scrubs, höhere Startverfügbarkeit für Kunden.",
+                      "einspeisen und Abweichungen mit maschinellem Lernen frühzeitig melden.",
+             benefit="Weniger Countdown-Unterbrechungen und Startverschiebungen, zuverlässigere Starttermine für Kunden.",
              risks="Datenqualität der Bestandsanlagen; IT-Sicherheit der Anbindung.",
-             category="Startinfrastruktur & Bodensegment", horizon="1–3 Jahre",
+             category="Startinfrastruktur & Bodensegment", goal="qualitaet", horizon="1–3 Jahre",
              effort="mittel (50–500 T€)", status="eingereicht", author=2, trl=3, campaign=None),
         dict(title="Mehrweg-Transportgestelle für Stufen",
              summary="Modulare, wiederverwendbare Transportgestelle statt Einweg-Holzkonstruktionen.",
@@ -327,17 +353,17 @@ def _seed_ideas(db):
              solution="Standardisiertes, verstellbares Aluminium-Gestell mit Schock-Datenlogger.",
              benefit="Einsparung ca. 80 T€ pro Jahr, weniger Abfall, Transportüberwachung.",
              risks="Gering.",
-             category="Nachhaltigkeit", horizon="< 1 Jahr", effort="gering (< 50 T€)",
+             category="Nachhaltigkeit", goal="kosten", horizon="< 1 Jahr", effort="gering (< 50 T€)",
              status="entwurf", author=2, trl=None, campaign=None),
     ]
     for i in ideas:
         cur = db.execute(
-            """INSERT INTO ideas (title, summary, problem, solution, benefit, risks, category,
+            """INSERT INTO ideas (title, summary, problem, solution, benefit, risks, category, goal,
                horizon, effort, status, author_id, created_at, updated_at, submitted_at,
                trl, campaign_id, status_since)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (i["title"], i["summary"], i["problem"], i["solution"], i["benefit"], i["risks"],
-             i["category"], i["horizon"], i["effort"], i["status"], i["author"], t, t,
+             i["category"], i["goal"], i["horizon"], i["effort"], i["status"], i["author"], t, t,
              None if i["status"] == "entwurf" else t, i["trl"], i["campaign"], t))
         iid = cur.lastrowid
         db.execute("INSERT INTO history (idea_id,user_id,action,created_at) VALUES (?,?,?,?)",
@@ -355,10 +381,12 @@ def _seed_ideas(db):
                        (iid, 5, "Für die Qualifikation sollten wir früh die CT-Prüfung der Bauteile einplanen.", t))
             db.executemany("INSERT INTO supports VALUES (?,?,?)", [(iid, 3, t), (iid, 5, t)])
             db.execute("INSERT INTO history (idea_id,user_id,action,created_at) VALUES (?,?,?,?)",
-                       (iid, 3, "Review: zur Bewertung freigegeben", t))
+                       (iid, 3, "Vorprüfung: zur Bewertung freigegeben", t))
             db.execute(f"""INSERT INTO evaluations (idea_id, evaluator_id, {", ".join(CRITERIA_KEYS)},
                            comment, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)""",
-                       (iid, 4, 4, 4, 5, 5, 3, 4, "Hoher Hebel auf Kosten und Lieferzeit.", t))
+                       [iid, 4] + [dict(kundennutzen=4, machbarkeit=4, wirtschaftlichkeit=5, strategie=5,
+                                        sicherheit=3, innovationsgrad=4)[k] for k in CRITERIA_KEYS]
+                       + ["Hoher Hebel auf Kosten und Lieferzeit.", t])
             db.execute("INSERT INTO history (idea_id,user_id,action,created_at) VALUES (?,?,?,?)",
                        (iid, 4, "Bewertung abgegeben", t))
 
@@ -467,11 +495,11 @@ def save_access(idea_id, access):
     if access["visibility"] == "eingeschraenkt":
         roles = {u["role"] for u in audience(idea_id) if u["id"] != g.user["id"]}
         if not roles & {"reviewer", "bewerter"}:
-            flash("Hinweis: Im gewählten Kreis ist keine Person mit Reviewer- oder Bewerter-Rolle. "
-                  "Review und Bewertung kann dann nur das Innovationsmanagement übernehmen.", "warn")
+            flash("Hinweis: Im gewählten Kreis ist keine Person mit Vorprüfer- oder Bewerter-Rolle. "
+                  "Vorprüfung und Bewertung kann dann nur das Innovationsmanagement übernehmen.", "warn")
 
 
-def form_context(idea_id=None, access=None):
+def form_context(idea_id=None, access=None, missing=None):
     db = get_db()
     if access is None:
         if idea_id:
@@ -486,7 +514,11 @@ def form_context(idea_id=None, access=None):
     all_users = db.execute("SELECT * FROM users WHERE id != ? ORDER BY name", (g.user["id"],)).fetchall()
     campaigns = db.execute("""SELECT * FROM campaigns WHERE deadline IS NULL OR deadline >= date('now')
                               ORDER BY deadline""").fetchall()
-    return dict(access=access, all_circles=all_circles, all_users=all_users, campaigns=campaigns)
+    labels_to_keys = {label: key for key, label in REQUIRED_FIELDS.items()}
+    feedback = latest_feedback(idea_id) if idea_id else None
+    return dict(access=access, all_circles=all_circles, all_users=all_users, campaigns=campaigns,
+                missing_keys=[labels_to_keys[m] for m in (missing or []) if m in labels_to_keys],
+                feedback=feedback if feedback and feedback["action"].startswith("Vorprüfung: Überarbeitung") else None)
 
 
 def _weighted(values):
@@ -502,7 +534,7 @@ def weighted_score(row):
 
 
 def idea_scores(idea_id):
-    """Liefert (Einzelbewertungen, Gesamtscore, Mittel je Kriterium, Streuung je Kriterium)."""
+    """Liefert (Einzelbewertungen, Gesamtwert, Mittel je Kriterium, Streuung je Kriterium)."""
     evals = get_db().execute(
         """SELECT e.*, u.name AS evaluator_name, u.department AS evaluator_department
            FROM evaluations e JOIN users u ON u.id = e.evaluator_id
@@ -590,6 +622,57 @@ def has_role(*roles):
     return g.user is not None and (g.user["role"] in roles or g.user["role"] == "admin")
 
 
+# Offener Schritt je Status: Titel, Rollen, die handeln dürfen, ob die Autorin/der Autor ausgeschlossen ist
+NEXT_STEPS = {
+    "eingereicht": ("Vorprüfung ausstehend", "Die Vorprüfung übernehmen Vorprüfer:innen oder das Innovationsmanagement.",
+                    ("reviewer", "admin"), True, "vorprüfen"),
+    "in_bewertung": ("Bewertung läuft", "Bewerten können Bewerter:innen; die Entscheidung trifft danach das "
+                     "Innovationsmanagement.", ("bewerter", "admin"), True, {"bewerter": "bewerten", "admin": "entscheiden"}),
+    "angenommen": ("Umsetzung noch nicht gestartet", "Die Umsetzung startet das Innovationsmanagement und legt "
+                   "dabei eine verantwortliche Person fest.", ("admin",), False, "Umsetzung starten"),
+    "in_umsetzung": ("Umsetzung läuft", "Abschließen können die verantwortliche Person und das "
+                     "Innovationsmanagement.", ("admin",), False, "abschließen"),
+}
+
+
+def next_step_hint(idea, can, own):
+    """Hinweis für alle, die im aktuellen Schritt selbst nichts tun können: wer ist dran?
+    Liefert None, wenn kein Schritt offen ist oder ich selbst handeln kann."""
+    step = NEXT_STEPS.get(idea["status"])
+    if not step or can["review"] or can["evaluate"] or can["decide"] or can["implement"] or can["complete"]:
+        return None
+    title, text, roles, exclude_author, verb = step
+    db = get_db()
+    marks = ",".join("?" * len(roles))
+    users = db.execute(f"SELECT * FROM users WHERE role IN ({marks}) OR id = ? ORDER BY role DESC, name",
+                       list(roles) + [idea["impl_owner_id"] or 0]).fetchall()
+    seen = {u["id"] for u in audience(idea["id"])}
+    users = [u for u in users if not (exclude_author and u["id"] == idea["author_id"]) and u["id"] != g.user["id"]
+             and (idea["visibility"] == "alle" or u["role"] == "admin" or u["id"] in seen)]
+    if own and exclude_author:
+        reason = "Eigene Ideen kann man nicht selbst " + ("vorprüfen" if idea["status"] == "eingereicht"
+                                                          else "bewerten") + " (Vier-Augen-Prinzip)."
+    else:
+        reason = text
+    users = [(u, verb.get(u["role"], "bewerten") if isinstance(verb, dict) else verb) for u in users]
+    return dict(title=title, reason=reason, users=users)
+
+
+def score_hidden(idea, evaluated):
+    """Laufenden Gesamtwert verbergen, solange ich die Idee noch selbst bewerten soll (gegen Ankereffekte)."""
+    return (idea["status"] == "in_bewertung" and not is_admin() and g.user["role"] == "bewerter"
+            and idea["author_id"] != g.user["id"] and not evaluated)
+
+
+def latest_feedback(idea_id):
+    """Letzte begründete Rückmeldung an die Einreicher:in (Vorprüfung oder Entscheidung)."""
+    return get_db().execute(
+        """SELECT h.action, h.note, h.created_at, u.name AS user_name FROM history h
+           JOIN users u ON u.id = h.user_id WHERE h.idea_id = ? AND h.note IS NOT NULL AND h.note != ''
+           AND (h.action LIKE 'Vorprüfung:%' OR h.action LIKE 'Entscheidung:%')
+           ORDER BY h.id DESC LIMIT 1""", (idea_id,)).fetchone()
+
+
 def author_can_edit(idea):
     return idea["author_id"] == g.user["id"] and idea["status"] in ("entwurf", "ueberarbeitung")
 
@@ -620,18 +703,24 @@ def load_user():
         g.user = get_db().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
 
 
+def anzahl(n, einzahl, mehrzahl):
+    """Deutsche Mengenangabe statt „Idee(n)“: anzahl(1, "Idee", "Ideen") -> "1 Idee"."""
+    return f"{n} {einzahl if n == 1 else mehrzahl}"
+
+
 @app.context_processor
 def inject_globals():
     return dict(ROLES=ROLES, STATUS=STATUS, CATEGORIES=CATEGORIES, CRITERIA=CRITERIA,
-                HORIZONS=HORIZONS, EFFORTS=EFFORTS, TRL=TRL, REVIEW_CHECKS=REVIEW_CHECKS,
+                HORIZONS=HORIZONS, EFFORTS=EFFORTS, TRL=TRL, REVIEW_CHECKS=REVIEW_CHECKS, GOALS=GOALS,
                 DEADLINES=DEADLINES, has_role=has_role, is_admin=is_admin,
-                overdue_days=overdue_days, days_since=days_since)
+                overdue_days=overdue_days, days_since=days_since, anzahl=anzahl)
 
 
 IDEA_FIELDS = ["title", "summary", "problem", "solution", "benefit", "risks",
-               "category", "horizon", "effort", "trl", "campaign_id"]
-REQUIRED_FIELDS = {"title": "Titel", "summary": "Kurzbeschreibung", "problem": "Problem / Ausgangslage",
-                   "solution": "Lösungsidee", "benefit": "Nutzen", "category": "Kategorie"}
+               "category", "goal", "horizon", "effort", "trl", "campaign_id"]
+REQUIRED_FIELDS = {"title": "Titel", "summary": "Kurzbeschreibung", "goal": "Hauptziel",      # Reihenfolge wie im Formular
+                   "category": "Kategorie",
+                   "problem": "Problem / Ausgangslage", "solution": "Lösungsidee", "benefit": "Nutzen"}
 
 
 def read_idea_form():
@@ -640,9 +729,11 @@ def read_idea_form():
     cid = int(data["campaign_id"]) if data["campaign_id"].isdigit() else None
     data["campaign_id"] = cid if cid and get_db().execute(
         "SELECT 1 FROM campaigns WHERE id=?", (cid,)).fetchone() else None
+    if data["category"] not in CATEGORIES:
+        data["category"] = ""
+    if data["goal"] not in GOALS:
+        data["goal"] = ""
     missing = [label for f, label in REQUIRED_FIELDS.items() if not data[f]]
-    if data["category"] and data["category"] not in CATEGORIES:
-        missing.append("Kategorie")
     return data, missing
 
 
@@ -653,9 +744,12 @@ def read_idea_form():
 def login():
     if request.method == "POST":
         session["user_id"] = int(request.form["user_id"])
-        return redirect(request.args.get("next") or url_for("index"))
-    users = get_db().execute("SELECT * FROM users ORDER BY role, name").fetchall()
-    return render_template("login.html", users=users)
+        nxt = request.args.get("next") or ""
+        return redirect(nxt if nxt.startswith("/") and not nxt.startswith("//") else url_for("index"))
+    order = {"einreicher": 0, "reviewer": 1, "bewerter": 2, "admin": 3}
+    users = sorted(get_db().execute("SELECT * FROM users").fetchall(), key=lambda u: (order[u["role"]], u["name"]))
+    active = {r[0] for r in get_db().execute("SELECT DISTINCT user_id FROM history")}
+    return render_template("login.html", users=users, active=active)
 
 
 @app.route("/logout")
@@ -667,62 +761,15 @@ def logout():
 # --------------------------------------------------------------------------
 # Routen: Übersicht
 # --------------------------------------------------------------------------
-@app.route("/")
-@login_required
-def index():
+def my_tasks():
+    """Offene Aufgaben des angemeldeten Benutzers: Liste von (Was ist zu tun, Idee)."""
     db = get_db()
-    status_f = request.args.get("status", "")
-    cat_f = request.args.get("category", "")
-    q = request.args.get("q", "").strip()
-    sort = request.args.get("sort", "neu")
-    camp_f = request.args.get("kampagne", "")
     vis_sql, vis_params = visible_sql()
-
-    sql = """SELECT i.*, u.name AS author_name,
-                    (SELECT COUNT(*) FROM evaluations e WHERE e.idea_id = i.id) AS n_evals,
-                    (SELECT COUNT(*) FROM supports s WHERE s.idea_id = i.id) AS n_supports,
-                    (SELECT COUNT(*) FROM comments c WHERE c.idea_id = i.id) AS n_comments
-             FROM ideas i JOIN users u ON u.id = i.author_id
-             WHERE """ + vis_sql
-    params = list(vis_params)
-    campaign = None
-    if camp_f.isdigit():
-        campaign = db.execute("""SELECT c.*, u.name AS sponsor_name FROM campaigns c
-                                 JOIN users u ON u.id = c.sponsor_id WHERE c.id = ?""", (int(camp_f),)).fetchone()
-        sql += " AND i.campaign_id = ?"
-        params.append(int(camp_f))
-    if status_f:
-        sql += " AND i.status = ?"
-        params.append(status_f)
-    if cat_f:
-        sql += " AND i.category = ?"
-        params.append(cat_f)
-    if q:
-        sql += " AND (i.title LIKE ? OR i.summary LIKE ? OR i.solution LIKE ?)"
-        params += [f"%{q}%"] * 3
-    sql += " ORDER BY i.updated_at DESC"
-    rows = db.execute(sql, params).fetchall()
-
-    ideas = []
-    for r in rows:
-        total = idea_scores(r["id"])[1]
-        ideas.append(dict(r, score=total, overdue=overdue_days(r)))
-    if sort == "score":
-        ideas.sort(key=lambda i: (i["score"] is None, -(i["score"] or 0)))
-    elif sort == "unterstuetzung":
-        ideas.sort(key=lambda i: -i["n_supports"])
-
-    counts = {k: 0 for k in STATUS}
-    for r in db.execute(f"SELECT i.status, COUNT(*) c FROM ideas i WHERE {vis_sql} GROUP BY i.status",
-                        vis_params):
-        counts[r["status"]] = r["c"]
-
-    # Persönliche Aufgaben
     tasks = []
     if has_role("reviewer"):
         for r in db.execute(f"""SELECT i.id, i.title FROM ideas i WHERE i.status='eingereicht'
                                 AND i.author_id != ? AND {vis_sql}""", [g.user["id"]] + vis_params):
-            tasks.append(("Review durchführen", r))
+            tasks.append(("Vorprüfung durchführen", r))
     if has_role("bewerter"):
         for r in db.execute(f"""SELECT i.id, i.title FROM ideas i WHERE i.status='in_bewertung'
                                 AND i.author_id != ? AND {vis_sql}
@@ -742,9 +789,79 @@ def index():
                         (g.user["id"],)):
         tasks.append(("Umsetzung verantworten / abschließen", r))
 
+    return tasks
+
+
+@app.route("/")
+@login_required
+def index():
+    db = get_db()
+    status_f = request.args.get("status", "")
+    cat_f = request.args.get("category", "")
+    q = request.args.get("q", "").strip()
+    sort = request.args.get("sort", "neu")
+    camp_f = request.args.get("kampagne", "")
+    mine_f = request.args.get("meine") == "1"
+    vis_sql, vis_params = visible_sql()
+
+    sql = """SELECT i.*, u.name AS author_name,
+                    (SELECT COUNT(*) FROM evaluations e WHERE e.idea_id = i.id) AS n_evals,
+                    (SELECT COUNT(*) FROM supports s WHERE s.idea_id = i.id) AS n_supports,
+                    (SELECT COUNT(*) FROM comments c WHERE c.idea_id = i.id) AS n_comments
+             FROM ideas i JOIN users u ON u.id = i.author_id
+             WHERE """ + vis_sql
+    params = list(vis_params)
+    campaign = None
+    if camp_f.isdigit():
+        campaign = db.execute("""SELECT c.*, u.name AS sponsor_name FROM campaigns c
+                                 JOIN users u ON u.id = c.sponsor_id WHERE c.id = ?""", (int(camp_f),)).fetchone()
+        sql += " AND i.campaign_id = ?"
+        params.append(int(camp_f))
+    if mine_f:
+        sql += " AND i.author_id = ?"
+        params.append(g.user["id"])
+    if status_f:
+        sql += " AND i.status = ?"
+        params.append(status_f)
+    if cat_f:
+        sql += " AND i.category = ?"
+        params.append(cat_f)
+    if q:
+        sql += " AND (i.title LIKE ? OR i.summary LIKE ? OR i.solution LIKE ?)"
+        params += [f"%{q}%"] * 3
+    sql += " ORDER BY i.updated_at DESC"
+    rows = db.execute(sql, params).fetchall()
+
+    mine = {x[0] for x in db.execute("SELECT idea_id FROM evaluations WHERE evaluator_id = ?", (g.user["id"],))}
+    ideas = []
+    for r in rows:
+        hidden = score_hidden(r, r["id"] in mine)
+        total = None if hidden else idea_scores(r["id"])[1]
+        ideas.append(dict(r, score=total, score_hidden=hidden, overdue=overdue_days(r),
+                          feedback=latest_feedback(r["id"]) if mine_f else None))
+    if sort == "score":
+        ideas.sort(key=lambda i: (i["score"] is None, -(i["score"] or 0)))
+    elif sort == "unterstuetzung":
+        ideas.sort(key=lambda i: -i["n_supports"])
+
+    counts = {k: 0 for k in STATUS}
+    mine_sql = " AND i.author_id = ?" if mine_f else ""
+    for r in db.execute(f"SELECT i.status, COUNT(*) c FROM ideas i WHERE {vis_sql}{mine_sql} GROUP BY i.status",
+                        vis_params + ([g.user["id"]] if mine_f else [])):
+        counts[r["status"]] = r["c"]
+
+    tasks = my_tasks()
+
     campaigns = db.execute("SELECT id, title FROM campaigns ORDER BY created_at DESC").fetchall()
+    # Erstbesuch: noch nichts im Portal getan -> Willkommen und Kurzanleitung zeigen
+    is_new = db.execute("SELECT 1 FROM history WHERE user_id = ? LIMIT 1", (g.user["id"],)).fetchone() is None
+    open_campaigns = db.execute(f"""SELECT c.*, (SELECT COUNT(*) FROM ideas i WHERE i.campaign_id = c.id
+                                    AND {vis_sql}) AS n_ideas FROM campaigns c
+                                    WHERE c.deadline IS NULL OR c.deadline >= date('now')
+                                    ORDER BY c.deadline IS NULL, c.deadline""", vis_params).fetchall()
     return render_template("index.html", ideas=ideas, counts=counts, tasks=tasks, campaign=campaign,
-                           campaigns=campaigns, camp_f=camp_f,
+                           campaigns=campaigns, camp_f=camp_f, mine_f=mine_f, is_new=is_new,
+                           open_campaigns=open_campaigns,
                            status_f=status_f, cat_f=cat_f, q=q, sort=sort)
 
 
@@ -760,10 +877,10 @@ def idea_new():
         submit = request.form.get("action") == "submit"
         if (missing and (submit or not data["title"])) or access_error:
             if missing:
-                flash("Bitte ausfüllen: " + ", ".join(missing), "error")
+                flash("Bitte ausfüllen: " + ", ".join(missing) + ". Die Felder sind unten rot markiert.", "error")
             if access_error:
                 flash(access_error, "error")
-            return render_template("idea_form.html", idea=data, new=True, **form_context(access=access))
+            return render_template("idea_form.html", idea=data, new=True, **form_context(access=access, missing=missing))
         t = now()
         db = get_db()
         cur = db.execute(
@@ -777,7 +894,9 @@ def idea_new():
         if submit:
             log(iid, "Idee eingereicht")
         db.commit()
-        flash("Idee eingereicht – sie wird nun gereviewt." if submit else "Entwurf gespeichert.", "ok")
+        flash(f"Danke! Ihre Idee ist eingereicht. Als Nächstes prüft eine Vorprüfer:in, ob sie bewertungsreif ist – "
+              f"in der Regel innerhalb von {DEADLINES['eingereicht']} Tagen. Den Stand sehen Sie jederzeit unter „Meine Ideen“."
+              if submit else "Entwurf gespeichert. Sie finden ihn unter „Meine Ideen“.", "ok")
         return redirect(url_for("idea_detail", idea_id=iid))
     return render_template("idea_form.html", idea={}, new=True, **form_context())
 
@@ -795,13 +914,13 @@ def idea_edit(idea_id):
         if access_error:
             flash(access_error, "error")
             return render_template("idea_form.html", idea=dict(data, id=idea_id), new=False,
-                                   author_mode=author_mode, **form_context(access=access))
+                                   author_mode=author_mode, **form_context(idea_id, access=access, missing=missing))
         if not author_mode:
             # Innovationsmanagement korrigiert eine eingereichte Idee: Status bleibt, alles Pflicht.
             if missing:
-                flash("Bitte ausfüllen: " + ", ".join(missing), "error")
+                flash("Bitte ausfüllen: " + ", ".join(missing) + ". Die Felder sind unten rot markiert.", "error")
                 return render_template("idea_form.html", idea=dict(data, id=idea_id), new=False,
-                                       author_mode=False, **form_context(access=access))
+                                       author_mode=False, **form_context(idea_id, access=access, missing=missing))
             db = get_db()
             db.execute(f"""UPDATE ideas SET {", ".join(f + "=?" for f in IDEA_FIELDS)}, updated_at=?
                            WHERE id=?""", [data[f] for f in IDEA_FIELDS] + [now(), idea_id])
@@ -812,9 +931,9 @@ def idea_edit(idea_id):
             return redirect(url_for("idea_detail", idea_id=idea_id))
         submit = request.form.get("action") == "submit"
         if missing and (submit or not data["title"]):
-            flash("Bitte ausfüllen: " + ", ".join(missing), "error")
+            flash("Bitte ausfüllen: " + ", ".join(missing) + ". Die Felder sind unten rot markiert.", "error")
             return render_template("idea_form.html", idea=dict(data, id=idea_id), new=False,
-                                   author_mode=True, **form_context(access=access))
+                                   author_mode=True, **form_context(idea_id, access=access, missing=missing))
         t = now()
         new_status = "eingereicht" if submit else idea["status"]
         db = get_db()
@@ -828,7 +947,7 @@ def idea_edit(idea_id):
             else "Idee eingereicht" if submit else "Idee bearbeitet")
         save_access(idea_id, access)
         db.commit()
-        flash("Idee eingereicht." if submit else "Änderungen gespeichert.", "ok")
+        flash("Idee erneut eingereicht – sie geht wieder in die Vorprüfung." if submit else "Änderungen gespeichert.", "ok")
         return redirect(url_for("idea_detail", idea_id=idea_id))
     return render_template("idea_form.html", idea=idea, new=False, author_mode=author_mode,
                            **form_context(idea_id))
@@ -837,7 +956,7 @@ def idea_edit(idea_id):
 @app.route("/ideen/<int:idea_id>/zurueckziehen", methods=["POST"])
 @login_required
 def idea_withdraw(idea_id):
-    """Einreicher:in holt eine eingereichte Idee zurück in den Entwurf, solange noch kein Review lief."""
+    """Einreicher:in holt eine eingereichte Idee zurück in den Entwurf, solange noch keine Vorprüfung lief."""
     idea = get_idea_or_404(idea_id)
     if not author_can_withdraw(idea):
         abort(403)
@@ -914,7 +1033,17 @@ def idea_detail(idea_id):
         if idea["status"] != "entwurf" else []
     ko_flag = any(e["sicherheit"] == 1 for e in evals)
     users = db.execute("SELECT * FROM users ORDER BY name").fetchall() if can["implement"] else []
+    pending = next_step_hint(idea, can, own)
+    feedback = latest_feedback(idea_id) if idea["status"] in (
+        "ueberarbeitung", "abgelehnt", "zurueckgestellt", "angenommen", "in_umsetzung", "weitergeleitet") else None
+    # In der Vorprüfung beendet (abgelehnt ohne Bewertungen oder weitergeleitet)? Dann endet der Ablauf bei Schritt 2.
+    stopped_at_precheck = idea["status"] == "weitergeleitet" or (idea["status"] == "abgelehnt" and not evals)
+    next_task = next((t for t in my_tasks() if t[1]["id"] != idea_id), None)
+    if any(t[1]["id"] == idea_id for t in my_tasks()):
+        next_task = None   # erst die Aufgabe auf dieser Seite erledigen
     return render_template("idea_detail.html", idea=idea, reviews=reviews, evals=evals,
+                           pending=pending, feedback=feedback, stopped_at_precheck=stopped_at_precheck, own=own,
+                           next_task=next_task, score_hidden=score_hidden(idea, my_eval is not None),
                            acc_circles=acc_circles, acc_users=acc_users, spread=spread,
                            comments=comments, supporters=supporters, i_support=i_support,
                            campaign=campaign, impl_owner=impl_owner, similar=similar,
@@ -932,9 +1061,10 @@ def idea_review(idea_id):
         abort(403)
     decision = request.form.get("decision")
     comment = (request.form.get("comment") or "").strip()
-    mapping = {"freigegeben": ("in_bewertung", "Review: zur Bewertung freigegeben"),
-               "ueberarbeitung": ("ueberarbeitung", "Review: Überarbeitung angefordert"),
-               "abgelehnt": ("abgelehnt", "Review: abgelehnt")}
+    mapping = {"freigegeben": ("in_bewertung", "Vorprüfung: zur Bewertung freigegeben"),
+               "ueberarbeitung": ("ueberarbeitung", "Vorprüfung: Überarbeitung angefordert"),
+               "abgelehnt": ("abgelehnt", "Vorprüfung: abgelehnt"),
+               "vorschlagswesen": ("weitergeleitet", "Vorprüfung: an das betriebliche Vorschlagswesen weitergeleitet")}
     checks = [k for k, _ in REVIEW_CHECKS if request.form.get("check_" + k)]
     ip_flag = 1 if request.form.get("ip_flag") else 0
     if decision not in mapping or not comment:
@@ -954,7 +1084,7 @@ def idea_review(idea_id):
     if ip_flag:
         log(idea_id, "Mögliche Erfindung – Meldung an Patentabteilung empfohlen")
     db.commit()
-    flash("Review gespeichert.", "ok")
+    flash("Vorprüfung gespeichert.", "ok")
     return redirect(url_for("idea_detail", idea_id=idea_id))
 
 
@@ -972,7 +1102,7 @@ def idea_evaluate(idea_id):
             if scores[k] is not None and not 1 <= scores[k] <= 5:
                 raise ValueError
     except (KeyError, ValueError):
-        flash("Bitte jedes Kriterium mit 1–5 oder „k. A.“ bewerten.", "error")
+        flash("Bitte jedes Kriterium mit 1 bis 5 Punkten oder „k. A.“ bewerten.", "error")
         return redirect(url_for("idea_detail", idea_id=idea_id) + "#bewertung")
     if sum(v is not None for v in scores.values()) < 4:
         flash("Bitte mindestens 4 der 6 Kriterien bewerten – sonst ist die Bewertung nicht aussagekräftig.", "error")
@@ -1051,7 +1181,7 @@ def idea_complete(idea_id):
     set_status(idea_id, "umgesetzt")
     log(idea_id, "Umsetzung abgeschlossen", result)
     get_db().commit()
-    flash("Als umgesetzt markiert.", "ok")
+    flash("Die Idee ist jetzt als umgesetzt markiert.", "ok")
     return redirect(url_for("idea_detail", idea_id=idea_id))
 
 
@@ -1108,7 +1238,7 @@ def campaigns():
             abort(403)
         f = {k: (request.form.get(k) or "").strip() for k in ("title", "problem", "focus", "sponsor_id", "deadline")}
         if not f["title"] or not f["problem"] or not f["sponsor_id"].isdigit():
-            flash("Bitte Titel, Problemstellung und Sponsor:in angeben.", "error")
+            flash("Bitte Titel, Problemstellung und Auftraggeber:in angeben.", "error")
         else:
             db.execute("""INSERT INTO campaigns (title, problem, focus, sponsor_id, deadline, created_at)
                           VALUES (?,?,?,?,?,?)""", (f["title"], f["problem"], f["focus"],
@@ -1126,6 +1256,40 @@ def campaigns():
                            today=datetime.now().strftime("%Y-%m-%d"))
 
 
+@app.route("/kampagnen/<int:cid>", methods=["POST"])
+@login_required
+def campaign_edit(cid):
+    """Innovationsmanagement: Kampagne korrigieren oder vorzeitig beenden."""
+    if not is_admin():
+        abort(403)
+    db = get_db()
+    if db.execute("SELECT 1 FROM campaigns WHERE id = ?", (cid,)).fetchone() is None:
+        abort(404)
+    if request.form.get("action") == "beenden":
+        yesterday = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+        db.execute("UPDATE campaigns SET deadline = ? WHERE id = ?", (yesterday, cid))
+        flash("Kampagne beendet. Neue Ideen können ihr nicht mehr zugeordnet werden.", "ok")
+    else:
+        f = {k: (request.form.get(k) or "").strip() for k in ("title", "problem", "focus", "sponsor_id", "deadline")}
+        if not f["title"] or not f["problem"] or not f["sponsor_id"].isdigit():
+            flash("Bitte Titel, Problemstellung und Auftraggeber:in angeben.", "error")
+            return redirect(url_for("campaigns"))
+        db.execute("UPDATE campaigns SET title=?, problem=?, focus=?, sponsor_id=?, deadline=? WHERE id=?",
+                   (f["title"], f["problem"], f["focus"], int(f["sponsor_id"]), f["deadline"] or None, cid))
+        flash("Kampagne gespeichert.", "ok")
+    db.commit()
+    return redirect(url_for("campaigns"))
+
+
+# --------------------------------------------------------------------------
+# Hilfe für neue Benutzer:innen
+# --------------------------------------------------------------------------
+@app.route("/so-gehts")
+@login_required
+def help_page():
+    return render_template("help.html")
+
+
 # --------------------------------------------------------------------------
 # Kennzahlen für das Innovationsmanagement
 # --------------------------------------------------------------------------
@@ -1141,7 +1305,9 @@ def kpis():
     authors = {i["author_id"] for i in ideas}
     by_status = {k: sum(1 for i in ideas if i["status"] == k) for k in STATUS if k != "entwurf"}
     by_cat = {c: sum(1 for i in ideas if i["category"] == c) for c in CATEGORIES}
-    decided = [i for i in ideas if i["status"] in ("angenommen", "in_umsetzung") + CLOSED]
+    by_goal = {k: sum(1 for i in ideas if i["goal"] == k) for k in GOALS}
+    # Weitergeleitete Ideen sind keine Entscheidung über Produktinnovation -> nicht in die Annahmequote
+    decided = [i for i in ideas if i["status"] in ("angenommen", "in_umsetzung", "umgesetzt", "zurueckgestellt", "abgelehnt")]
     accepted = [i for i in decided if i["status"] in ("angenommen", "in_umsetzung", "umgesetzt")]
     # Durchlaufzeit Einreichung -> erstes Review
     review_days = []
@@ -1161,8 +1327,11 @@ def kpis():
         implemented=by_status.get("umgesetzt", 0),
         avg_review_days=round(sum(review_days) / len(review_days), 1) if review_days else None,
         ip=ip_count,
+        forwarded=by_status.get("weitergeleitet", 0),
+        forwarded_pct=round(100 * by_status.get("weitergeleitet", 0) / len(ideas)) if ideas else 0,
     )
-    return render_template("kpis.html", stats=stats, by_status=by_status, by_cat=by_cat, overdue=overdue)
+    return render_template("kpis.html", stats=stats, by_status=by_status, by_cat=by_cat, by_goal=by_goal,
+                           overdue=overdue)
 
 
 # --------------------------------------------------------------------------
@@ -1242,7 +1411,7 @@ def circle_delete(circle_id):
         abort(403)
     used = db.execute("SELECT COUNT(*) FROM idea_access WHERE circle_id=?", (circle_id,)).fetchone()[0]
     if used:
-        flash(f"„{circle['name']}“ wird noch von {used} Idee(n) zur Sichtbarkeit verwendet und kann "
+        flash(f"„{circle['name']}“ wird noch von {anzahl(used, 'Idee', 'Ideen')} zur Sichtbarkeit verwendet und kann "
               "nicht gelöscht werden. Bitte zuerst die Sichtbarkeit dieser Ideen ändern.", "error")
         return redirect(url_for("circles"))
     db.execute("DELETE FROM circle_members WHERE circle_id=?", (circle_id,))
@@ -1266,11 +1435,12 @@ def export_csv():
            ORDER BY i.id""").fetchall()
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["ID", "Titel", "Kategorie", "Status", "Einreicher", "Abteilung", "Eingereicht",
-                "Sichtbarkeit", "TRL", "Unterstützungen", "Anzahl Bewertungen", "Gesamtscore"] + [c[1] for c in CRITERIA])
+    w.writerow(["ID", "Titel", "Kategorie", "Hauptziel", "Status", "Einreicher", "Abteilung", "Eingereicht",
+                "Sichtbarkeit", "TRL", "Unterstützungen", "Anzahl Bewertungen", "Gesamtwert"] + [c[1] for c in CRITERIA])
     for r in rows:
         evals, total, per, _ = idea_scores(r["id"])
-        w.writerow([r["id"], r["title"], r["category"], STATUS[r["status"]][0], r["author_name"],
+        w.writerow([r["id"], r["title"], r["category"], GOALS[r["goal"]][0] if r["goal"] in GOALS else "",
+                    STATUS[r["status"]][0], r["author_name"],
                     r["author_department"], r["submitted_at"],
                     "alle" if r["visibility"] == "alle" else "eingeschränkt", r["trl"] or "",
                     get_db().execute("SELECT COUNT(*) FROM supports WHERE idea_id=?", (r["id"],)).fetchone()[0],

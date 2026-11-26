@@ -1,22 +1,36 @@
-{% extends "base.html" %}{% block title %}Übersicht{% endblock %}
+{% extends "base.html" %}{% block title %}{{ 'Meine Ideen' if mine_f else 'Übersicht' }}{% endblock %}
 {% block content %}
-<h1>{% if campaign %}Kampagne: {{ campaign.title }}{% elif sort == 'score' %}Ranking nach Gesamtscore{% else %}Ideenübersicht{% endif %}</h1>
+<h1>{% if campaign %}Kampagne: {{ campaign.title }}{% elif mine_f %}Meine Ideen{% elif sort == 'score' %}Rangliste nach Gesamtwert{% else %}Ideenübersicht{% endif %}</h1>
 {% if campaign %}
 <div class="card campaign-head">
   <p><b>Problemstellung:</b> {{ campaign.problem }}</p>
   {% if campaign.focus %}<p class="small">{{ campaign.focus }}</p>{% endif %}
-  <p class="small muted">Sponsor:in {{ campaign.sponsor_name }}{% if campaign.deadline %} · Einreichung bis {{ campaign.deadline }}{% endif %}</p>
+  <p class="small muted">Auftraggeber:in {{ campaign.sponsor_name }}{% if campaign.deadline %} · Einreichung bis {{ campaign.deadline }}{% endif %}</p>
   <a class="btn" href="{{ url_for('idea_new', kampagne=campaign.id) }}">Idee zu dieser Kampagne einreichen</a>
   <a class="small" style="margin-left:10px" href="{{ url_for('index') }}">alle Ideen anzeigen</a>
 </div>
 {% endif %}
 
-<div class="stats">
-  <a class="stat {% if not status_f %}active{% endif %}" href="{{ url_for('index', sort=sort, kampagne=camp_f or None) }}"><b>{{ counts.values()|sum }}</b><span>Alle</span></a>
-  {% for key, (label, color) in STATUS.items() %}
-  <a class="stat {% if status_f == key %}active{% endif %}" href="{{ url_for('index', status=key, sort=sort, kampagne=camp_f or None) }}"><b>{{ counts[key] }}</b><span>{{ label }}</span></a>
-  {% endfor %}
+{% if is_new and not campaign and not mine_f %}
+{# Erstbesuch: kurz erklären, was hier passiert und was man tun kann #}
+<div class="card welcome">
+  <h2>Willkommen im Ideenportal, {{ g.user.name.replace('Dr. ', '').split(' ')[0] }}!</h2>
+  <p>Hier reichen alle Mitarbeitenden Ideen für neue oder bessere Produkte ein. Das Ziel ist immer eine Verbesserung
+     an unseren Produkten oder Leistungen, etwa mehr Leistung, geringere Kosten oder höhere Qualität. Jede Idee wird geprüft
+     und bewertet, und Sie bekommen immer eine begründete Rückmeldung.</p>
+  <ol class="steps-mini">
+    <li><b>Einreichen</b><span>Problem, Lösung und Nutzen beschreiben – ca. 15 Minuten</span></li>
+    <li><b>Vorprüfung</b><span>Ist die Idee bewertungsreif? – bis {{ DEADLINES.eingereicht }} Tage</span></li>
+    <li><b>Bewertung</b><span>Fachleute vergeben Punkte – bis {{ DEADLINES.in_bewertung }} Tage</span></li>
+    <li><b>Entscheidung</b><span>mit Begründung an Sie</span></li>
+    <li><b>Umsetzung</b><span>Sie sehen, was aus Ihrer Idee wird</span></li>
+  </ol>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('idea_new') }}">Erste Idee einreichen</a>
+    <a class="btn secondary" href="{{ url_for('help_page') }}">So funktioniert's im Detail</a>
+  </div>
 </div>
+{% endif %}
 
 {% if tasks %}
 <div class="card">
@@ -27,8 +41,34 @@
 </div>
 {% endif %}
 
+{% if open_campaigns and not campaign and not mine_f %}
 <div class="card">
-  <form class="filters" method="get">
+  <h2>Laufende Kampagnen</h2>
+  <ul class="camp-list">
+  {% for c in open_campaigns %}
+    <li>
+      <div><a href="{{ url_for('index', kampagne=c.id) }}"><b>{{ c.title }}</b></a>
+        <span class="small muted">· {% if c.deadline %}bis {{ c.deadline }}{% else %}ohne Frist{% endif %} · {{ anzahl(c.n_ideas, 'Idee', 'Ideen') }}</span>
+        <div class="small muted">{{ c.problem|truncate(150) }}</div></div>
+      <a class="btn secondary" href="{{ url_for('idea_new', kampagne=c.id) }}">Idee einreichen</a>
+    </li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+{% if counts.values()|sum %}
+<div class="chips" aria-label="Nach Status filtern">
+  <a class="chip {% if not status_f %}active{% endif %}" href="{{ url_for('index', sort=sort, kampagne=camp_f or None, meine=1 if mine_f else None) }}">Alle <b>{{ counts.values()|sum }}</b></a>
+  {% for key, (label, color) in STATUS.items() %}{% if counts[key] or status_f == key %}
+  <a class="chip {% if status_f == key %}active{% endif %}" href="{{ url_for('index', status=key, sort=sort, kampagne=camp_f or None, meine=1 if mine_f else None) }}">{{ label }} <b>{{ counts[key] }}</b></a>
+  {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+  <form class="filters" method="get" id="filters">
+    {% if mine_f %}<input type="hidden" name="meine" value="1">{% endif %}
     <input type="search" name="q" value="{{ q }}" placeholder="Suche in Titel und Beschreibung …">
     <select name="category"><option value="">Alle Kategorien</option>
       {% for c in CATEGORIES %}<option {% if c == cat_f %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
@@ -36,28 +76,39 @@
       {% for k,(l,_) in STATUS.items() %}<option value="{{ k }}" {% if k == status_f %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
     <select name="kampagne"><option value="">Alle Kampagnen</option>
       {% for c in campaigns %}<option value="{{ c.id }}" {% if c.id|string == camp_f %}selected{% endif %}>{{ c.title }}</option>{% endfor %}</select>
-    <select name="sort"><option value="neu">Neueste zuerst</option><option value="score" {% if sort=='score' %}selected{% endif %}>Bester Score zuerst</option><option value="unterstuetzung" {% if sort=='unterstuetzung' %}selected{% endif %}>Meiste Unterstützung</option></select>
+    <select name="sort"><option value="neu">Neueste zuerst</option><option value="score" {% if sort=='score' %}selected{% endif %}>Höchster Gesamtwert zuerst</option><option value="unterstuetzung" {% if sort=='unterstuetzung' %}selected{% endif %}>Meiste Unterstützung</option></select>
     <button class="btn secondary">Filtern</button>
+    {% if q or cat_f or status_f or camp_f or sort != 'neu' %}<a class="reset small" href="{{ url_for('index', meine=1 if mine_f else None) }}">Filter zurücksetzen</a>{% endif %}
   </form>
   {% if ideas %}
+  <div class="table-wrap">
   <table>
-    <thead><tr><th>#</th><th>Idee</th><th>Kategorie</th><th>Status</th><th class="num" title="Unterstützungen">👍</th><th class="num" title="Kommentare">💬</th><th class="num">Bewertungen</th><th class="num">Score</th></tr></thead>
+    <thead><tr><th>#</th><th>Idee</th><th>Kategorie</th><th>Status</th><th class="num" title="Unterstützungen">👍</th><th class="num" title="Kommentare">💬</th><th class="num">Bewertungen</th><th class="num">Gesamtwert</th></tr></thead>
     <tbody>
     {% for i in ideas %}
       <tr>
         <td class="muted">{{ i.id }}</td>
-        <td><a href="{{ url_for('idea_detail', idea_id=i.id) }}"><b>{{ i.title }}</b></a>{% if i.visibility == 'eingeschraenkt' %} <span class="badge grey" title="Nur für einen festgelegten Benutzerkreis sichtbar">🔒 eingeschränkt</span>{% endif %}<br><span class="small muted">{{ i.summary|truncate(110) }} · {{ i.author_name }}</span></td>
-        <td class="small">{{ i.category }}</td>
-        <td><span class="badge {{ STATUS[i.status][1] }}">{{ STATUS[i.status][0] }}</span>{% if i.overdue and (is_admin() or has_role('reviewer','bewerter')) %}<br><span class="badge red">⏱ {{ i.overdue }} T überfällig</span>{% endif %}</td>
+        <td><a href="{{ url_for('idea_detail', idea_id=i.id) }}"><b>{{ i.title }}</b></a>{% if i.visibility == 'eingeschraenkt' %} <span class="badge grey" title="Nur für einen festgelegten Benutzerkreis sichtbar">🔒 eingeschränkt</span>{% endif %}<br><span class="small muted">{{ i.summary|truncate(110) }}{% if not mine_f %} · {{ i.author_name }}{% endif %}</span>
+          {% if i.feedback %}<div class="small feedback-line"><b>Rückmeldung:</b> {{ i.feedback.note|truncate(140) }} <span class="muted">– {{ i.feedback.user_name }}</span></div>
+          {% elif mine_f and i.status == 'entwurf' %}<div class="small feedback-line">Noch nicht eingereicht – <a href="{{ url_for('idea_edit', idea_id=i.id) }}">weiter bearbeiten</a></div>{% endif %}</td>
+        <td class="small">{{ i.category }}{% if i.goal in GOALS %}<br><span class="muted">Ziel: {{ GOALS[i.goal][0] }}</span>{% endif %}</td>
+        <td><span class="badge {{ STATUS[i.status][1] }}">{{ STATUS[i.status][0] }}</span>{% if i.overdue and (is_admin() or has_role('reviewer','bewerter')) %}<br><span class="badge red">⏱ {{ i.overdue }} Tage überfällig</span>{% endif %}</td>
         <td class="num">{{ i.n_supports }}</td><td class="num">{{ i.n_comments }}</td>
         <td class="num">{{ i.n_evals }}</td>
-        <td class="num">{% if i.score is not none %}<b>{{ '%.2f'|format(i.score) }}</b>{% else %}<span class="muted">–</span>{% endif %}</td>
+        <td class="num">{% if i.score is not none %}<b>{{ '%.2f'|format(i.score) }}</b>{% elif i.score_hidden %}<span class="muted" title="Sichtbar nach Abgabe Ihrer eigenen Bewertung">verdeckt</span>{% else %}<span class="muted">–</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
+  </div>
+  {% elif mine_f and not (q or cat_f or status_f or camp_f) %}
+  <p class="muted">Sie haben noch keine Idee eingereicht. <a href="{{ url_for('idea_new') }}">Jetzt die erste Idee einreichen</a></p>
   {% else %}
   <p class="muted">Keine Ideen gefunden. <a href="{{ url_for('idea_new') }}">Jetzt eine Idee einreichen</a></p>
   {% endif %}
 </div>
+<script>
+// Filter sofort anwenden, sobald eine Auswahl geändert wird (Suche weiterhin mit Enter oder „Filtern“)
+document.querySelectorAll('#filters select').forEach(s => s.addEventListener('change', () => s.form.submit()));
+</script>
 {% endblock %}

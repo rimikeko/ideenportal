@@ -1,11 +1,11 @@
 {% extends "base.html" %}{% block title %}Benutzerkreise{% endblock %}
 {% block content %}
 <h1>Benutzerkreise</h1>
-<p class="muted">Ein Benutzerkreis ist eine benannte Gruppe von Personen. Beim Einreichen einer Idee kann man festlegen, dass nur bestimmte Kreise (und/oder einzelne Personen) die Idee sehen. Kreise ändern oder löschen dürfen nur, wer sie angelegt hat, und das Innovationsmanagement.</p>
+<p class="muted">Ein Benutzerkreis ist eine benannte Gruppe von Personen. Beim Einreichen einer Idee können Sie festlegen, dass nur bestimmte Kreise oder einzelne Personen die Idee sehen. Ändern oder löschen können einen Kreis nur die Person, die ihn angelegt hat, und das Innovationsmanagement.</p>
 
 {% for c in circles %}
 <details class="card circle">
-  <summary><b>{{ c.name }}</b> <span class="muted small">· {{ members.get(c.id, [])|length }} Personen · angelegt von {{ c.creator_name }}</span>
+  <summary><b>{{ c.name }}</b> <span class="muted small">· {{ anzahl(members.get(c.id, [])|length, 'Person', 'Personen') }} · angelegt von {{ c.creator_name }}</span>
     {% if c.description %}<br><span class="small muted">{{ c.description }}</span>{% endif %}
     <div class="small" style="margin-top:4px">{% for m in members.get(c.id, []) %}<span class="badge grey">{{ m.name }}</span> {% endfor %}</div>
   </summary>
@@ -19,7 +19,7 @@
     <div class="actions"><button class="btn">Speichern</button>
       <button class="btn danger" formaction="{{ url_for('circle_delete', circle_id=c.id) }}" onclick="return confirm('Benutzerkreis löschen?')">Löschen</button></div>
   </form>
-  {% else %}<p class="small muted">Nur {{ c.creator_name }} oder das Innovationsmanagement können diesen Kreis ändern.</p>{% endif %}
+  {% else %}<p class="small muted">Nur {{ c.creator_name }} und das Innovationsmanagement können diesen Kreis ändern.</p>{% endif %}
 </details>
 {% else %}<p class="muted">Noch keine Benutzerkreise vorhanden.</p>{% endfor %}
 

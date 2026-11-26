@@ -2,10 +2,17 @@
 {% block content %}
 <div class="card" style="max-width:560px;margin:40px auto">
   <h1>Anmelden</h1>
-  <p class="muted small">Prototyp: Wählen Sie einen Demo-Benutzer. Im Produktivbetrieb erfolgt die Anmeldung per Single Sign-on (z.&nbsp;B. Entra ID / SAML), Rollen kommen aus dem Verzeichnisdienst.</p>
+  <p>Wählen Sie, in welcher Rolle Sie das Portal ausprobieren möchten:</p>
+  <ul class="small role-help">
+    <li><b>Einreicher:in</b> – reicht Ideen ein und verfolgt ihren Stand (das sind fast alle Mitarbeitenden)</li>
+    <li><b>Vorprüfer:in</b> – prüft eingereichte Ideen auf Bewertungsreife</li>
+    <li><b>Bewerter:in</b> – bewertet freigegebene Ideen nach sechs Kriterien</li>
+    <li><b>Innovationsmanagement</b> – entscheidet, steuert Kampagnen und Umsetzung</li>
+  </ul>
+  <p class="muted small">Im Prototyp genügt ein Klick auf eine Person. Im späteren Betrieb meldet man sich per Single Sign-on an (z.&nbsp;B. Entra ID oder SAML), und die Rollen kommen aus dem Verzeichnisdienst.</p>
   <form method="post" class="users">
     {% for u in users %}
-    <button name="user_id" value="{{ u.id }}"><span><b>{{ u.name }}</b><br><span class="muted small">{{ u.department }}</span></span><span class="badge blue">{{ ROLES[u.role] }}</span></button>
+    <button name="user_id" value="{{ u.id }}"><span><b>{{ u.name }}</b>{% if u.id not in active %} <span class="badge green" title="Hat noch nichts im Portal gemacht – gut, um es als neue:r Benutzer:in auszuprobieren">neu</span>{% endif %}<br><span class="muted small">{{ u.department }}</span></span><span class="badge blue">{{ ROLES[u.role] }}</span></button>
     {% endfor %}
   </form>
 </div>

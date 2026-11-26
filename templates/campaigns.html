@@ -1,27 +1,45 @@
 {% extends "base.html" %}{% block title %}Kampagnen{% endblock %}
 {% block content %}
 <h1>Ideenkampagnen</h1>
-<p class="muted">Kampagnen bündeln Ideen zu einer konkreten Problemstellung eines Sponsors – mit Frist und Bewertungsschwerpunkt. Daneben bleibt der offene Ideenkanal jederzeit verfügbar.</p>
+<p class="muted">Kampagnen bündeln Ideen zu einer konkreten Problemstellung – mit Auftraggeber:in, Frist und Bewertungsschwerpunkt. Ideen ohne Kampagne können Sie jederzeit einreichen.</p>
 {% for c in campaigns %}
 <div class="card">
   {% set open = not c.deadline or c.deadline >= today %}
   <h2><a href="{{ url_for('index', kampagne=c.id) }}">{{ c.title }}</a> <span class="badge {{ 'green' if open else 'grey' }}">{{ 'läuft' if open else 'beendet' }}</span></h2>
   <p>{{ c.problem }}</p>
   {% if c.focus %}<p class="small">{{ c.focus }}</p>{% endif %}
-  <p class="small muted">Sponsor:in {{ c.sponsor_name }}{% if c.deadline %} · Einreichung bis {{ c.deadline }}{% endif %} · {{ c.n_ideas }} Idee(n)</p>
+  <p class="small muted">Auftraggeber:in {{ c.sponsor_name }}{% if c.deadline %} · Einreichung bis {{ c.deadline }}{% endif %} · {{ anzahl(c.n_ideas, 'Idee', 'Ideen') }}</p>
   {% if open %}<a class="btn secondary" href="{{ url_for('idea_new', kampagne=c.id) }}">Idee einreichen</a>{% endif %}
+  {% if is_admin() %}
+  <details class="camp-edit">
+    <summary class="small">Kampagne bearbeiten{% if open %} oder beenden{% endif %}</summary>
+    <form method="post" action="{{ url_for('campaign_edit', cid=c.id) }}">
+      <label>Titel *</label><input type="text" name="title" value="{{ c.title }}" required>
+      <label>Problemstellung *</label><textarea name="problem" required>{{ c.problem }}</textarea>
+      <label>Gesuchte Ideen & Bewertungsschwerpunkt</label><textarea name="focus" style="min-height:60px">{{ c.focus or '' }}</textarea>
+      <div class="grid g2b">
+        <div><label>Auftraggeber:in *</label><select name="sponsor_id" required>{% for u in users %}<option value="{{ u.id }}" {% if u.id == c.sponsor_id %}selected{% endif %}>{{ u.name }} · {{ u.department }}</option>{% endfor %}</select></div>
+        <div><label>Einreichung bis</label><input type="date" name="deadline" value="{{ c.deadline or '' }}"></div>
+      </div>
+      <div class="actions">
+        <button class="btn" name="action" value="speichern">Speichern</button>
+        {% if open %}<button class="btn danger" name="action" value="beenden" formnovalidate onclick="return confirm('Kampagne jetzt beenden? Bereits eingereichte Ideen bleiben erhalten.')">Kampagne jetzt beenden</button>{% endif %}
+      </div>
+    </form>
+  </details>
+  {% endif %}
 </div>
 {% else %}<p class="muted">Derzeit keine Kampagnen.</p>{% endfor %}
 
 {% if is_admin() %}
 <form method="post" class="card">
   <h2>Neue Kampagne anlegen</h2>
-  <p class="small muted">Wie bei Airbus: Eine Kampagne startet erst, wenn Problemstellung, Sponsor:in und Bewertungsschwerpunkt feststehen.</p>
+  <p class="small muted">Eine Kampagne sollte erst starten, wenn Problemstellung, Auftraggeber:in und Bewertungsschwerpunkt feststehen.</p>
   <label>Titel *</label><input type="text" name="title" required>
   <label>Problemstellung * <span class="hint">– welches Problem soll gelöst werden, warum jetzt?</span></label><textarea name="problem" required></textarea>
   <label>Gesuchte Ideen & Bewertungsschwerpunkt</label><textarea name="focus" style="min-height:60px"></textarea>
   <div class="grid g2b">
-    <div><label>Sponsor:in *</label><select name="sponsor_id" required><option value="">– bitte wählen –</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }} · {{ u.department }}</option>{% endfor %}</select></div>
+    <div><label>Auftraggeber:in *</label><select name="sponsor_id" required><option value="">– bitte wählen –</option>{% for u in users %}<option value="{{ u.id }}">{{ u.name }} · {{ u.department }}</option>{% endfor %}</select></div>
     <div><label>Einreichung bis</label><input type="date" name="deadline"></div>
   </div>
   <div class="actions"><button class="btn">Kampagne anlegen</button></div>

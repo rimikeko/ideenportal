@@ -1,28 +1,61 @@
 {% extends "base.html" %}{% block title %}#{{ idea.id }} {{ idea.title }}{% endblock %}
 {% block content %}
-{% set steps = ['Entwurf', 'Review', 'Bewertung', 'Entscheidung', 'Umsetzung'] %}
+{% set steps = ['Entwurf', 'Vorprüfung', 'Bewertung', 'Entscheidung', 'Umsetzung'] %}
+{% set step_help = ['Einreicher:in beschreibt die Idee.',
+  'Ist die Idee bewertungsreif? Eine Person prüft formale Punkte (Vollständigkeit, Dublette, Sicherheit, Exportkontrolle) – keine Aussage über die Qualität.',
+  'Wie gut ist die Idee? Mehrere Fachleute vergeben unabhängig Punkte nach sechs gewichteten Kriterien.',
+  'Das Innovationsmanagement nimmt an, stellt zurück oder lehnt ab – auf Basis der Bewertung.',
+  'Eine verantwortliche Person setzt die Idee um und dokumentiert das Ergebnis.'] %}
 {% set pos = {'entwurf':0,'ueberarbeitung':0,'eingereicht':1,'in_bewertung':2,'zurueckgestellt':3,'abgelehnt':3,
-              'angenommen':3,'in_umsetzung':4,'umgesetzt':4}[idea.status] %}
+              'angenommen':3,'in_umsetzung':4,'umgesetzt':4,'weitergeleitet':1}[idea.status] %}
+{% if stopped_at_precheck %}{% set pos = 1 %}{% endif %}
 {# Sprungziel je Schritt: Formular, falls ich dort etwas tun kann, sonst die Ergebnisse; None = noch nichts zu sehen #}
 {% set targets = [
   'beschreibung',
-  'review' if can.review else 'reviews' if reviews else None,
-  'bewertung' if can.evaluate else 'ergebnis' if evals else None,
+  'review' if can.review else 'naechster-schritt' if pending and pos == 1 else 'reviews' if reviews else None,
+  'bewertung' if can.evaluate else 'naechster-schritt' if pending and pos == 2 else 'ergebnis' if evals else None,
   'entscheidung' if can.decide else 'verlauf' if pos >= 3 else None,
-  'umsetzung' if (can.implement or pos == 4) else None,
+  'umsetzung' if (can.implement or pos == 4) else 'naechster-schritt' if pending and idea.status == 'angenommen' else None,
 ] %}
+{% if next_task %}
+<p class="next-task small">Ihre nächste Aufgabe: <b>{{ next_task[0] }}</b> – <a href="{{ url_for('idea_detail', idea_id=next_task[1].id) }}">#{{ next_task[1].id }} {{ next_task[1].title }} →</a></p>
+{% endif %}
 <nav class="workflow" aria-label="Ablauf">
   {% for label in steps %}
-    {% set cls = 'now' if loop.index0 == pos else 'done' if loop.index0 < pos else '' %}
-    {% if targets[loop.index0] %}<a class="{{ cls }}" href="#{{ targets[loop.index0] }}">{{ loop.index }}. {{ label }}</a>
-    {% else %}<span class="{{ cls }}" title="Für diesen Schritt gibt es noch keine Inhalte">{{ loop.index }}. {{ label }}</span>{% endif %}
+    {% set cls = 'done' if loop.index0 < pos or idea.status == 'umgesetzt' or (idea.status == 'weitergeleitet' and loop.index0 == pos) else 'now' if loop.index0 == pos else '' %}
+    {% if targets[loop.index0] %}<a class="{{ cls }}" href="#{{ targets[loop.index0] }}" title="{{ step_help[loop.index0] }}">{{ loop.index }}. {{ label }}</a>
+    {% else %}<span class="{{ cls }}" title="{{ step_help[loop.index0] }} Für diesen Schritt gibt es noch keine Inhalte.">{{ loop.index }}. {{ label }}</span>{% endif %}
   {% endfor %}
 </nav>
+{% if idea.status == 'ueberarbeitung' %}
+<p class="small muted step-help"><b>Aktueller Schritt – Überarbeitung:</b> Die Vorprüfung hat Rückfragen. {{ 'Ergänzen Sie die Idee und reichen Sie sie erneut ein.' if can.edit else 'Die Einreicher:in ergänzt die Idee und reicht sie erneut ein.' }}</p>
+{% elif idea.status not in ('umgesetzt', 'abgelehnt', 'zurueckgestellt', 'weitergeleitet') %}
+<p class="small muted step-help"><b>Aktueller Schritt – {{ steps[pos] }}:</b> {{ step_help[pos] }}</p>
+{% endif %}
 
 <h1>#{{ idea.id }} {{ idea.title }} <span class="badge {{ STATUS[idea.status][1] }}">{{ STATUS[idea.status][0] }}</span>
+  {% if idea.goal in GOALS %}<span class="badge blue" title="{{ GOALS[idea.goal][1] }}">Ziel: {{ GOALS[idea.goal][0] }}</span>{% endif %}
   {% if overdue_days(idea) %}<span class="badge red" title="Bearbeitungsfrist {{ DEADLINES[idea.status] }} Tage">⏱ {{ overdue_days(idea) }} Tage überfällig</span>{% endif %}
 </h1>
 {% if campaign %}<p class="small">Beitrag zur Kampagne <a href="{{ url_for('index', kampagne=campaign.id) }}"><b>{{ campaign.title }}</b></a></p>{% endif %}
+
+{% if feedback %}
+{# Begründete Rückmeldung gut sichtbar oben – nicht nur im Verlauf #}
+{% set fb = {'ueberarbeitung': ('Rückfragen aus der Vorprüfung', 'amber'),
+             'abgelehnt': ('Begründung der Ablehnung' ~ (' in der Vorprüfung' if stopped_at_precheck else ''), 'red'),
+             'zurueckgestellt': ('Begründung für das Zurückstellen', 'grey'),
+             'angenommen': ('Begründung der Entscheidung', 'green'),
+             'in_umsetzung': ('Begründung der Entscheidung', 'green'),
+             'weitergeleitet': ('An das betriebliche Vorschlagswesen weitergeleitet', 'grey')}[idea.status] %}
+<div class="card feedback-card {{ fb[1] }}">
+  <h2>{{ fb[0] }}</h2>
+  <p style="white-space:pre-wrap">{{ feedback.note }}</p>
+  <p class="small muted">{{ feedback.user_name }} · {{ feedback.created_at }}</p>
+  {% if can.edit and idea.status == 'ueberarbeitung' %}<a class="btn" href="{{ url_for('idea_edit', idea_id=idea.id) }}">Jetzt überarbeiten</a>{% endif %}
+  {% if idea.status == 'weitergeleitet' %}<p class="small">Das Ideenportal ist für Produktinnovation gedacht. Ideen ohne Produktbezug – etwa zu Arbeitsplatz, Organisation oder allgemeinen Abläufen – bearbeitet das betriebliche Vorschlagswesen nach seinen eigenen Regeln. Die Idee ist damit nicht abgelehnt.</p>{% endif %}
+  {% if own and idea.status == 'abgelehnt' %}<p class="small">Danke, dass Sie Ihre Idee eingebracht haben. Wenn Sie den Gedanken weiterentwickeln, können Sie ihn jederzeit als neue Idee einreichen.</p>{% endif %}
+</div>
+{% endif %}
 
 <div class="grid g2">
 <div>
@@ -42,7 +75,7 @@
     {% elif can.withdraw %}
     <div class="actions">
       <form class="inline" method="post" action="{{ url_for('idea_withdraw', idea_id=idea.id) }}" onsubmit="return confirm('Einreichung zurückziehen? Die Idee wird wieder zum Entwurf, bis Sie sie erneut einreichen.')"><button class="btn secondary">Zurückziehen & bearbeiten</button></form>
-      <span class="small muted" style="align-self:center">Möglich, solange das Review noch nicht erfolgt ist.</span>
+      <span class="small muted" style="align-self:center">Möglich, solange die Vorprüfung noch nicht erfolgt ist.</span>
     </div>
     {% elif can.admin_edit %}
     <div class="actions">
@@ -54,9 +87,9 @@
 
   {% if reviews %}
   <div id="reviews" class="card">
-    <h2>Reviews</h2>
+    <h2>Vorprüfung</h2>
     {% for r in reviews %}
-      <p><span class="badge {{ {'freigegeben':'green','ueberarbeitung':'amber','abgelehnt':'red'}[r.decision] }}">{{ {'freigegeben':'Freigegeben','ueberarbeitung':'Überarbeitung','abgelehnt':'Abgelehnt'}[r.decision] }}</span>
+      <p><span class="badge {{ {'freigegeben':'green','ueberarbeitung':'amber','abgelehnt':'red','vorschlagswesen':'grey'}[r.decision] }}">{{ {'freigegeben':'Freigegeben','ueberarbeitung':'Überarbeitung','abgelehnt':'Abgelehnt','vorschlagswesen':'An Vorschlagswesen weitergeleitet'}[r.decision] }}</span>
       {% if r.ip_flag %}<span class="badge violet" title="Mögliche Erfindung – Patentabteilung einbeziehen">§ Schutzrecht prüfen</span>{% endif %}
       <span class="small muted">{{ r.reviewer_name }} · {{ r.created_at }}</span></p>
       <p style="white-space:pre-wrap">{{ r.comment }}</p>
@@ -66,30 +99,56 @@
   </div>
   {% endif %}
 
+  {% if pending %}
+  <div id="naechster-schritt" class="card">
+    <h2>{{ pending.title }}</h2>
+    <p>{{ pending.reason }} Sie sind als {{ ROLES[g.user.role] }} angemeldet.</p>
+    {% if pending.users %}
+    <p class="small muted">Zum Ausprobieren direkt als zuständige Person anmelden:</p>
+    <div class="actions" style="justify-content:flex-start;flex-wrap:wrap">
+      {% for u, verb in pending.users %}
+      <form method="post" action="{{ url_for('login', next=url_for('idea_detail', idea_id=idea.id)) }}">
+        <input type="hidden" name="user_id" value="{{ u.id }}">
+        <button class="btn secondary">Als {{ u.name }} ({{ ROLES[u.role] }}) {{ verb }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="flash warn small">Niemand mit den nötigen Rechten kann diese Idee sehen. Bitte die Sichtbarkeit erweitern.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
   {% if can.review %}
-  <form id="review" class="card" method="post" action="{{ url_for('idea_review', idea_id=idea.id) }}">
-    <h2>Review</h2>
+  <form id="review" class="card" method="post" action="{{ url_for('idea_review', idea_id=idea.id) }}"
+        onsubmit="const f=this; if (f.decision.value==='freigegeben' && f.querySelectorAll('input[name^=check_]:not(:checked)').length) { const m=f.querySelector('.check-msg'); m.hidden=false; m.scrollIntoView({block:'center'}); return false; }">
+    <h2>Vorprüfung</h2>
+    <p class="muted small">Die Vorprüfung klärt nur, ob die Idee <b>bewertungsreif</b> ist – nicht, ob sie gut ist. Prüfen Sie die formalen Punkte unten. Danach geben Sie frei, fordern eine Überarbeitung an, leiten Ideen ohne Produktbezug an das betriebliche Vorschlagswesen weiter oder lehnen aus formalen Gründen ab. Ob die Idee inhaltlich überzeugt, beurteilen danach mehrere Fachleute in der Bewertung.</p>
     {% if similar %}
     <div class="flash warn small"><b>Ähnliche Ideen gefunden – bitte auf Dublette prüfen:</b>
       <ul>{% for s in similar %}<li><a href="{{ url_for('idea_detail', idea_id=s.id) }}" target="_blank">#{{ s.id }} {{ s.title }}</a> ({{ s.similarity }} % Übereinstimmung)</li>{% endfor %}</ul></div>
     {% endif %}
     <b class="small">Prüfpunkte (für eine Freigabe alle erforderlich)</b>
+    <p class="flash error small check-msg" hidden>Für eine Freigabe müssen alle Prüfpunkte abgehakt sein. Andernfalls bitte „Überarbeitung anfordern“ oder „Ablehnen“ wählen.</p>
     {% for k, label in REVIEW_CHECKS %}<label class="check"><input type="checkbox" name="check_{{ k }}"> {{ label }}</label>{% endfor %}
     <label class="check"><input type="checkbox" name="ip_flag"> <span>Mögliche Erfindung – <b>Patentabteilung informieren</b> (vor Veröffentlichung schützen)</span></label>
-    <div class="radio-row" style="margin-top:10px">
+    <div class="radio-col">
       <label><input type="radio" name="decision" value="freigegeben" required> Zur Bewertung freigeben</label>
       <label><input type="radio" name="decision" value="ueberarbeitung"> Überarbeitung anfordern</label>
-      <label><input type="radio" name="decision" value="abgelehnt"> Ablehnen</label>
+      <label><input type="radio" name="decision" value="vorschlagswesen"> An das betriebliche Vorschlagswesen weiterleiten (kein Produktbezug)</label>
+      <label><input type="radio" name="decision" value="abgelehnt"> Ablehnen (formaler Grund, z. B. Dublette oder Sicherheits-K.-o.)</label>
     </div>
     <label>Begründung / Hinweise an Einreicher:in *</label>
     <textarea name="comment" required></textarea>
-    <div class="actions"><button class="btn">Review speichern</button></div>
+    <div class="actions"><button class="btn">Vorprüfung speichern</button></div>
   </form>
   {% endif %}
 
   {% if can.evaluate %}
   <form id="bewertung" class="card" method="post" action="{{ url_for('idea_evaluate', idea_id=idea.id) }}">
     <h2>{{ 'Meine Bewertung ändern' if my_eval else 'Bewertung abgeben' }}</h2>
+    <p class="small">Die Bewertung beurteilt, <b>wie gut</b> die Idee ist. Mehrere Fachleute bewerten unabhängig voneinander; daraus entsteht der Gesamtwert, auf dessen Basis das Innovationsmanagement entscheidet.</p>
+    {% if idea.goal in GOALS %}<p class="scope small"><b>Hauptziel dieser Idee:</b> {{ GOALS[idea.goal][1] }}. Daran bemisst sich das Kriterium „Wirkung auf das Hauptziel“.</p>{% endif %}
     <p class="muted small">Skala 1 (sehr schwach) bis 5 (sehr stark). Wählen Sie „k. A.“, wenn Sie ein Kriterium fachlich nicht beurteilen können – es wird dann aus Ihrer Bewertung herausgerechnet (mind. 4 Kriterien nötig). Die Einzelbewertungen anderer sehen Sie erst nach Abgabe Ihrer eigenen.</p>
     {% for key, label, weight, question in CRITERIA %}
     <div class="rating">
@@ -110,7 +169,7 @@
   {% if can.decide %}
   <form id="entscheidung" class="card" method="post" action="{{ url_for('idea_decide', idea_id=idea.id) }}">
     <h2>Entscheidung</h2>
-    <p class="muted small">{{ evals|length }} Bewertung(en) liegen vor{% if total is not none %}, Gesamtscore {{ '%.2f'|format(total) }}{% endif %} · {{ supporters|length }} Unterstützung(en). Empfehlung: mindestens 2 Bewertungen abwarten.</p>
+    <p class="muted small">Es {{ 'liegt' if evals|length == 1 else 'liegen' }} {{ anzahl(evals|length, 'Bewertung', 'Bewertungen') }} vor{% if total is not none %}, Gesamtwert {{ '%.2f'|format(total) }}{% endif %} · {{ anzahl(supporters|length, 'Unterstützung', 'Unterstützungen') }}.{% if evals|length < 2 %} <b>Empfehlung: mindestens 2 Bewertungen abwarten.</b>{% endif %}</p>
     {% if ko_flag %}<p class="flash error small">K.-o.-Hinweis: Mindestens eine Bewertung stuft „Sicherheit & Zulassung“ mit 1 ein. Bitte vor einer Annahme klären.</p>{% endif %}
     <div class="radio-row">
       <label><input type="radio" name="decision" value="angenommen" required> Annehmen</label>
@@ -126,7 +185,7 @@
   {% if can.implement %}
   <form id="umsetzung" class="card" method="post" action="{{ url_for('idea_implement', idea_id=idea.id) }}">
     <h2>Umsetzung starten</h2>
-    <p class="muted small">Die Idee wird mit ihrer gesamten Historie in die Umsetzung übergeben. Die verantwortliche Person sieht sie in ihren Aufgaben.</p>
+    <p class="muted small">Die Idee wird mit ihrem gesamten Verlauf in die Umsetzung übergeben. Die verantwortliche Person sieht sie in ihren Aufgaben.</p>
     <label>Verantwortlich *</label>
     <select name="owner_id" required><option value="">– bitte wählen –</option>
       {% for u in users %}<option value="{{ u.id }}">{{ u.name }} · {{ u.department }}</option>{% endfor %}</select>
@@ -166,14 +225,14 @@
 <div>
   {% if idea.status != 'entwurf' %}
   <div class="card support">
-    <div><b style="font-size:22px">{{ supporters|length }}</b> <span class="muted small">Unterstützung(en)</span></div>
+    <div><b style="font-size:22px">{{ supporters|length }}</b> <span class="muted small">{{ 'Unterstützung' if supporters|length == 1 else 'Unterstützungen' }}</span></div>
     {% if can.support %}
     <form method="post" action="{{ url_for('idea_support', idea_id=idea.id) }}">
       <button class="btn {{ 'secondary' if i_support else '' }}">{{ '✓ Unterstützt' if i_support else '👍 Unterstützen' }}</button>
     </form>
     {% endif %}
     {% if supporters %}<p class="small muted" style="margin:8px 0 0">{{ supporters|map(attribute='name')|join(', ') }}</p>{% endif %}
-    <p class="small muted" style="margin:6px 0 0">Signal aus der Belegschaft – fließt nicht in den Experten-Score ein.</p>
+    <p class="small muted" style="margin:6px 0 0">Zuspruch aus der Belegschaft – fließt nicht in die Bewertung der Fachleute ein.</p>
   </div>
   {% endif %}
 
@@ -181,6 +240,7 @@
     <dl class="meta">
       <dt>Einreicher:in</dt><dd>{{ idea.author_name }}<br><span class="small muted">{{ idea.author_department }}</span></dd>
       <dt>Kategorie</dt><dd>{{ idea.category }}</dd>
+      <dt>Hauptziel</dt><dd>{{ GOALS[idea.goal][1] if idea.goal in GOALS else '–' }}</dd>
       <dt>Reifegrad</dt><dd>{% if idea.trl %}TRL {{ idea.trl }} <span class="small muted">· {{ TRL[idea.trl] }}</span>{% else %}–{% endif %}</dd>
       <dt>Zeithorizont</dt><dd>{{ idea.horizon or '–' }}</dd>
       <dt>Aufwand</dt><dd>{{ idea.effort or '–' }}</dd>
@@ -195,7 +255,11 @@
   {% if evals %}
   <div id="ergebnis" class="card">
     <h2>Bewertung</h2>
-    <div class="score-big">{{ '%.2f'|format(total) }} <small>/ 5 · {{ evals|length }} Bewertung(en)</small></div>
+    {% if score_hidden %}
+    <p class="muted">{{ anzahl(evals|length, 'Bewertung', 'Bewertungen') }} abgegeben. Gesamtwert und Einzelbewertungen sehen Sie nach Abgabe Ihrer eigenen Bewertung.</p>
+    {% else %}
+    <div class="score-big">{{ '%.2f'|format(total) }} <small>/ 5 · {{ anzahl(evals|length, 'Bewertung', 'Bewertungen') }}</small></div>
+    {% endif %}
     {% if show_eval_details %}
       {% for key, label, weight, _ in CRITERIA %}
       <div class="crit-row"><span class="small">{{ label }} <span class="muted">({{ (weight*100)|int }} %)</span>

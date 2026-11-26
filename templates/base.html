@@ -10,17 +10,19 @@
   <div class="topbar">
     <a class="brand" href="{{ url_for('index') }}">🚀 Ideenportal Produktinnovation</a>
     {% if g.user %}
-    <div class="user"><span>{{ g.user.name }} · {{ ROLES[g.user.role] }}</span><a href="{{ url_for('logout') }}">Benutzer wechseln</a></div>
+    <div class="user"><a href="{{ url_for('help_page') }}">So funktioniert's</a><span>{{ g.user.name }} · {{ ROLES[g.user.role] }}</span><a href="{{ url_for('logout') }}">Benutzer wechseln</a></div>
     {% endif %}
   </div>
   {% if g.user %}
   {# aktiven Menüpunkt anhand der aufgerufenen Seite markieren #}
   {% set ep = request.endpoint %}
   {% set ranking = ep == 'index' and request.args.get('sort') == 'score' %}
+  {% set mine = ep == 'index' and request.args.get('meine') == '1' %}
   <nav class="mainnav">
-    <a href="{{ url_for('index') }}" class="{{ 'active' if ep in ('index', 'idea_detail', 'idea_edit') and not ranking }}">Übersicht</a>
+    <a href="{{ url_for('index') }}" class="{{ 'active' if ep in ('index', 'idea_detail', 'idea_edit') and not ranking and not mine }}">Übersicht</a>
+    <a href="{{ url_for('index', meine=1) }}" class="{{ 'active' if mine }}">Meine Ideen</a>
     <a href="{{ url_for('idea_new') }}" class="{{ 'active' if ep == 'idea_new' }}">Idee einreichen</a>
-    <a href="{{ url_for('index', sort='score') }}" class="{{ 'active' if ranking }}">Ranking</a>
+    <a href="{{ url_for('index', sort='score') }}" class="{{ 'active' if ranking }}">Rangliste</a>
     <a href="{{ url_for('campaigns') }}" class="{{ 'active' if ep == 'campaigns' }}">Kampagnen</a>
     <a href="{{ url_for('circles') }}" class="{{ 'active' if ep == 'circles' }}">Benutzerkreise</a>
     {% if is_admin() %}

@@ -90,3 +90,33 @@ details.circle[open] summary{margin-bottom:8px;border-bottom:1px solid var(--lin
 .campaign-head{border-left:4px solid var(--accent)}
 .flash ul{margin:4px 0;padding-left:18px}
 @media(max-width:760px){header .mainnav{-webkit-mask-image:linear-gradient(to right,#000 85%,transparent);mask-image:linear-gradient(to right,#000 85%,transparent);padding-right:32px}}
+.step-help{margin:-6px 0 14px}
+/* Usability-Runde: Willkommen, Kampagnen, Chips, Rückmeldung, Formularhilfen */
+.topbar .user a + span, .topbar .user span + a{margin-left:12px}
+.welcome{border-color:var(--accent);background:linear-gradient(180deg,#f3f6ff,#fff)}
+.steps-mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;padding:0;margin:12px 0;list-style:none;counter-reset:st}
+.steps-mini li{counter-increment:st;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px}
+.steps-mini li b::before{content:counter(st) ". ";color:var(--accent)}
+.steps-mini li span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.camp-list{list-style:none;padding:0;margin:0}
+.camp-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.camp-list li:first-child{border-top:0;padding-top:0}
+.camp-list .btn{white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--ink)}
+.chip b{margin-left:4px}.chip:hover{text-decoration:none;border-color:var(--accent)}
+.chip.active{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
+.filters .reset{flex:0 0 auto;min-width:0;align-self:center}
+.table-wrap{overflow-x:auto}
+.feedback-line{margin-top:4px;padding:4px 8px;border-left:3px solid var(--amber);background:#fffaf0}
+.feedback-card{border-left:4px solid var(--c,var(--line))}
+.feedback-card.amber{--c:var(--amber)}.feedback-card.red{--c:var(--red)}.feedback-card.green{--c:var(--green)}.feedback-card.grey{--c:var(--grey)}
+.next-task{background:#f3f6ff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 12px}
+.tips{margin:0 0 8px}.tips summary{cursor:pointer;color:var(--accent);font-weight:600}.tips ul{margin:6px 0 0}
+.camp-info{margin-top:6px;padding:8px 12px;border-radius:8px;background:#f3f6ff;border:1px solid var(--line)}
+.missing{border-color:var(--red)!important;box-shadow:0 0 0 2px rgba(220,38,38,.15)}
+.role-help{margin:0 0 12px;padding-left:18px}.role-help li{margin:2px 0}
+.camp-edit{margin-top:12px}.camp-edit summary{cursor:pointer;color:var(--accent)}
+.users button>.badge{align-self:center}
+.scope{padding:10px 12px;border-radius:8px;background:#f3f6ff;border:1px solid var(--line);margin-bottom:10px}
+.radio-col{display:grid;gap:6px;margin-top:10px}.radio-col label{font-weight:normal}

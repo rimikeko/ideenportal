@@ -1,0 +1,78 @@
+{% extends "base.html" %}{% block title %}So funktioniert's{% endblock %}
+{% block content %}
+<h1>So funktioniert das Ideenportal</h1>
+<p>Alle Mitarbeitenden können hier Ideen für neue oder bessere Produkte einreichen. Jede Idee durchläuft fünf Schritte,
+   und Sie bekommen in jedem Fall eine begründete Rückmeldung.</p>
+
+<div class="card">
+  <h2>Was gehört ins Ideenportal?</h2>
+  <div class="grid g2b">
+    <div>
+      <h3>✓ Produktinnovation – hier richtig</h3>
+      <p class="small">Das Ziel ist immer eine Verbesserung an unseren Produkten oder Leistungen:</p>
+      <ul class="small">
+        {% for k, (short, long) in GOALS.items() %}<li>{{ long }}</li>{% endfor %}
+      </ul>
+      <p class="small muted">Beispiele: leichtere Struktur, günstigerer Einspritzkopf, zuverlässigere Avionik, schnellere Wiederaufbereitung einer wiederverwendbaren Stufe, neuer Startdienst.</p>
+    </div>
+    <div>
+      <h3>→ Betriebliches Vorschlagswesen</h3>
+      <p class="small">Vorschläge ohne Bezug zu einem Produkt gehören ins betriebliche Vorschlagswesen, zum Beispiel:</p>
+      <ul class="small">
+        <li>Arbeitsplatz, Ergonomie und Arbeitsschutz</li>
+        <li>Organisation, Verwaltung und Kommunikation</li>
+        <li>Gebäude, Kantine, Parkplätze und Ähnliches</li>
+      </ul>
+      <p class="small muted">Landet so ein Vorschlag hier, leitet die Vorprüfung ihn an das Vorschlagswesen weiter. Er gilt damit nicht als abgelehnt.</p>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Der Weg einer Idee</h2>
+  <table>
+    <thead><tr><th>Schritt</th><th>Was passiert?</th><th>Wer?</th><th>Dauer</th></tr></thead>
+    <tbody>
+      <tr><td><b>1. Entwurf</b></td><td>Sie beschreiben Problem, Lösungsidee und Nutzen. Ein Entwurf ist nur für Sie sichtbar, bis Sie ihn einreichen.</td><td>Sie</td><td>ca. 15 Min.</td></tr>
+      <tr><td><b>2. Vorprüfung</b></td><td>Ist die Idee <b>bewertungsreif</b>? Geprüft werden nur formale Punkte: Produktbezug, Vollständigkeit, keine Dublette, kein Sicherheits-K.-o., Exportkontrolle. Bei Rückfragen bekommen Sie die Idee zur Überarbeitung zurück.</td><td>Vorprüfer:in</td><td>bis {{ DEADLINES.eingereicht }} Tage</td></tr>
+      <tr><td><b>3. Bewertung</b></td><td>Wie <b>gut</b> ist die Idee? Mehrere Fachleute vergeben unabhängig voneinander 1 bis 5 Punkte nach sechs Kriterien (siehe unten).</td><td>Bewerter:innen</td><td>bis {{ DEADLINES.in_bewertung }} Tage</td></tr>
+      <tr><td><b>4. Entscheidung</b></td><td>Annehmen, zurückstellen oder ablehnen – immer mit einer Begründung, die Sie direkt bei Ihrer Idee lesen.</td><td>Innovationsmanagement</td><td></td></tr>
+      <tr><td><b>5. Umsetzung</b></td><td>Eine verantwortliche Person setzt die Idee um und dokumentiert das Ergebnis.</td><td>Verantwortliche:r</td><td>Start bis {{ DEADLINES.angenommen }} Tage</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="grid g2">
+<div class="card">
+  <h2>Bewertungskriterien</h2>
+  <table>
+    <tbody>
+    {% for key, label, weight, question in CRITERIA %}
+      <tr><td><b>{{ label }}</b><br><span class="small muted">{{ question }}</span></td><td class="num">{{ (weight*100)|int }} %</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="small muted">Unterstützungen („👍“) aus der Belegschaft sind ein zusätzliches Signal, fließen aber nicht in den Gesamtwert ein.</p>
+</div>
+
+<div class="card">
+  <h2>Häufige Fragen</h2>
+  <h3>Wer sieht meine Idee?</h3>
+  <p class="small">Standardmäßig alle Mitarbeitenden, sobald sie eingereicht ist. Unter „Sichtbarkeit“ können Sie sie auf
+     Benutzerkreise oder einzelne Personen beschränken. Entwürfe sehen nur Sie.</p>
+  <h3>Kann ich eine Idee nachträglich ändern?</h3>
+  <p class="small">Ja, bis zur Vorprüfung über „Zurückziehen & bearbeiten“. Danach nur, wenn die Vorprüfung eine
+     Überarbeitung anfordert.</p>
+  <h3>Wo sehe ich, was aus meiner Idee wurde?</h3>
+  <p class="small">Unter <a href="{{ url_for('index', meine=1) }}">Meine Ideen</a> – mit Status und der letzten Rückmeldung.</p>
+  <h3>Was sind Kampagnen?</h3>
+  <p class="small">Zeitlich begrenzte Aufrufe zu einem konkreten Problem. Ideen außerhalb von Kampagnen sind jederzeit
+     willkommen.</p>
+  <h3>Was ist, wenn meine Idee eine Erfindung ist?</h3>
+  <p class="small">Die Vorprüfung markiert mögliche Erfindungen für die Patentabteilung. Bitte veröffentlichen Sie die
+     Idee bis dahin nicht außerhalb des Portals.</p>
+</div>
+</div>
+
+<p><a class="btn" href="{{ url_for('idea_new') }}">Idee einreichen</a> <a class="btn secondary" href="{{ url_for('campaigns') }}">Laufende Kampagnen ansehen</a></p>
+{% endblock %}
