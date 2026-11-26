@@ -48,9 +48,13 @@
   <label>Kurzbeschreibung * <span class="hint">– ein bis zwei Sätze, worum es geht</span></label>
   <textarea name="summary" id="f-summary" rows="2" style="min-height:60px">{{ idea.summary or '' }}</textarea>
 
-  <label>Hauptziel * <span class="hint">– was verbessert Ihre Idee am Produkt?</span></label>
-  <select name="goal"><option value="">– bitte wählen –</option>
-    {% for k, (short, long) in GOALS.items() %}<option value="{{ k }}" {% if k == idea.goal %}selected{% endif %}>{{ long }}</option>{% endfor %}</select>
+  <fieldset class="goals" name="goal">
+    <legend>Ziele der Idee * <span class="hint">– was verbessert Ihre Idee am Produkt? Mehrere Ziele sind möglich.</span></legend>
+    {% set chosen = goals_of(idea.goal) %}
+    <div class="goal-grid">
+    {% for k, (short, long) in GOALS.items() %}<label class="check"><input type="checkbox" name="goals" value="{{ k }}" {% if k in chosen %}checked{% endif %}> {{ long }}</label>{% endfor %}
+    </div>
+  </fieldset>
 
   <div class="grid g4">
     <div><label>Kategorie *</label>
@@ -73,7 +77,7 @@
   <label>Lösungsidee * <span class="hint">– wie funktioniert die Lösung? Was ist neu?</span></label>
   <textarea name="solution" rows="5">{{ idea.solution or '' }}</textarea>
 
-  <label>Nutzen * <span class="hint">– wie stark wirkt die Idee auf das Hauptziel? Gern mit Schätzung, z. B. „−15 % Stückkosten“ oder „+200 kg Nutzlast“.</span></label>
+  <label>Nutzen * <span class="hint">– wie stark wirkt die Idee auf ihre Ziele? Gern mit Schätzung, z. B. „−15 % Stückkosten“ oder „+200 kg Nutzlast“.</span></label>
   <textarea name="benefit">{{ idea.benefit or '' }}</textarea>
 
   <label>Risiken & offene Fragen <span class="hint">– technisch, Sicherheit, Zulassung, Exportkontrolle …</span></label>

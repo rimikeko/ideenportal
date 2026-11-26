@@ -4,8 +4,8 @@ Python/Flask-Webanwendung zum Einreichen, Vorprüfen, Bewerten und Umsetzen von 
 Den Vergleich mit marktüblichen Werkzeugen und der Praxis großer Unternehmen enthält [VERGLEICH.md](VERGLEICH.md).
 
 ## Wofür das Portal gedacht ist
-Das Portal ist für **Produktinnovation**, nicht für das betriebliche Vorschlagswesen. Jede Idee muss ein produktbezogenes
-**Hauptziel** haben:
+Das Portal ist für **Produktinnovation**, nicht für das betriebliche Vorschlagswesen. Jede Idee muss mindestens ein
+produktbezogenes **Ziel** haben. Mehrere Ziele sind möglich und gleichrangig:
 
 - Produktverbesserung (mehr Leistung, Funktion oder Nutzen für Kunden)
 - neues Produkt oder neue Leistung
@@ -17,7 +17,7 @@ Das Portal ist für **Produktinnovation**, nicht für das betriebliche Vorschlag
 Vorschläge ohne Produktbezug, etwa zu Arbeitsplatz, Organisation oder Gebäuden, gehören ins betriebliche
 Vorschlagswesen. Das wird an drei Stellen geprüft:
 
-1. **Beim Einreichen**: Das Formular erklärt die Abgrenzung. Das Hauptziel ist ein Pflichtfeld, und zur Auswahl stehen nur produktbezogene Ziele.
+1. **Beim Einreichen**: Das Formular erklärt die Abgrenzung. Mindestens ein Ziel ist Pflicht, und zur Auswahl stehen nur produktbezogene Ziele.
 2. **In der Vorprüfung**: Der Prüfpunkt „Produktbezug“ ist Voraussetzung für die Freigabe.
 3. **Weiterleitung statt Ablehnung**: Ideen ohne Produktbezug leitet die Vorprüfung an das Vorschlagswesen weiter (Status „An Vorschlagswesen weitergeleitet“). Sie gelten damit nicht als abgelehnt und zählen nicht in die Annahmequote. Die Kennzahlen zeigen ihren Anteil. Steigt er, muss der Zweck des Portals besser erklärt werden.
 
@@ -47,7 +47,7 @@ Beispielideen angelegt. Paul Becker ist dabei bewusst „neu“ und hat noch nic
 erste Besuch ausprobieren. Zum Zurücksetzen löscht man `ideen.db`.
 
 ## Ablauf
-1. **Entwurf**: Die Einreicher:in beschreibt die Idee mit Hauptziel, Problem, Lösung, Nutzen und Risiken, dazu Kategorie, Reifegrad (TRL), Aufwand und Zeithorizont. Die Idee kann einer Kampagne zugeordnet werden. Beim Tippen erscheinen ähnliche Ideen als Dublettenhinweis.
+1. **Entwurf**: Die Einreicher:in beschreibt die Idee mit ihren Zielen, Problem, Lösung, Nutzen und Risiken, dazu Kategorie, Reifegrad (TRL), Aufwand und Zeithorizont. Die Idee kann einer Kampagne zugeordnet werden. Beim Tippen erscheinen ähnliche Ideen als Dublettenhinweis.
 2. **Vorprüfung**: Klärt nur, ob die Idee **bewertungsreif** ist, nicht ob sie gut ist. Eine Vorprüfer:in hakt die formale Checkliste ab: Produktbezug, Vollständigkeit, keine Dublette, kein Sicherheits-K.-o., Exportkontrolle. Danach gibt sie frei, fordert eine Überarbeitung an, leitet an das Vorschlagswesen weiter oder lehnt aus formalen Gründen ab. Mögliche Erfindungen werden für die Patentabteilung markiert. Bis zur Vorprüfung kann die Einreicher:in die Idee zurückziehen.
 3. **Bewertung**: Beurteilt, **wie gut** die Idee ist. Mehrere Bewerter:innen geben unabhängig voneinander je Kriterium 1 bis 5 Punkte oder „k. A.“. Daraus entsteht ein gewichteter Score. Es gibt Hinweise auf Uneinigkeit und einen K.-o.-Hinweis bei Sicherheit.
 4. **Entscheidung**: Das Innovationsmanagement nimmt an, stellt zurück oder lehnt ab, jeweils mit Begründung.
@@ -63,7 +63,7 @@ Kriterien und Gewichte stehen in `app.py` in der Liste `CRITERIA`:
 
 | Kriterium | Gewicht | Leitfrage |
 |---|---|---|
-| Wirkung auf das Hauptziel | 30 % | Wie stark verbessert die Idee das Produkt beim angegebenen Hauptziel? Wie viele Produkte oder Kunden profitieren? |
+| Wirkung auf die Ziele | 30 % | Wie stark verbessert die Idee das Produkt bei den angegebenen Zielen? Wie viele Produkte oder Kunden profitieren? |
 | Wirtschaftlichkeit | 20 % | Stehen Entwicklungs- und Einführungsaufwand in gutem Verhältnis zum erwarteten Nutzen? |
 | Technische Machbarkeit | 20 % | Ist die Idee mit vertretbarem Entwicklungsrisiko realisierbar? |
 | Strategischer Fit | 10 % | Passt die Idee zur Produkt- und Technologie-Roadmap und zum künftigen Kundenbedarf? |
@@ -80,7 +80,7 @@ Die Begründung für diese Kriterien steht in [VERGLEICH.md](VERGLEICH.md), Absc
 - **Sichtbarkeit**: Ideen nur für festgelegte Benutzerkreise oder einzelne Personen. Einreicher:in und Innovationsmanagement sehen sie immer. Für alle anderen existiert die Idee nicht (Antwort 404).
 - **Diskussion und Unterstützung**: Kommentare und „Unterstützen“. Die Unterstützung fließt nicht in den Experten-Score ein.
 - **Bearbeitungsfristen**: Vorprüfung 14 Tage, Bewertung 21 Tage, Start der Umsetzung 30 Tage, mit Überfällig-Markierung
-- **Kennzahlen** (Innovationsmanagement): Bearbeitungsstand, Beteiligung, Durchlaufzeit, Annahmequote, Kategorien, Hauptziele, Weiterleitungen an das Vorschlagswesen, überfällige Ideen
+- **Kennzahlen** (Innovationsmanagement): Bearbeitungsstand, Beteiligung, Durchlaufzeit, Annahmequote, Kategorien, Ziele, Weiterleitungen an das Vorschlagswesen, überfällige Ideen
 - **Verlauf** jeder Idee als Audit-Trail und **CSV-Export**
 
 ## Regeln

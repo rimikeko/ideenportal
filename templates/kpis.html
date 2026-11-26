@@ -31,7 +31,8 @@
 </div>
 
 <div class="card">
-  <h2>Ideen nach Hauptziel</h2>
+  <h2>Ideen nach Ziel</h2>
+  <p class="small muted">Eine Idee kann mehrere Ziele haben und zählt dann bei jedem mit.</p>
   {% set mx = [by_goal.values()|max, 1]|max %}
   {% for k, n in by_goal.items() %}
   <div class="crit-row"><span class="small">{{ GOALS[k][0] }}</span><span class="small num" style="text-align:right">{{ n }}</span>

@@ -93,7 +93,7 @@ STATUS = {
 }
 CLOSED = ("umgesetzt", "zurueckgestellt", "abgelehnt", "weitergeleitet")
 
-# Das Portal ist für Produktinnovation. Jede Idee muss ein produktbezogenes Hauptziel haben.
+# Das Portal ist für Produktinnovation. Jede Idee muss mindestens ein produktbezogenes Ziel haben (Mehrfachauswahl).
 # Vorschläge ohne Produktbezug (Arbeitsplatz, Organisation, allgemeine Abläufe) gehören ins
 # betriebliche Vorschlagswesen und werden in der Vorprüfung dorthin weitergeleitet.
 GOALS = {
@@ -148,9 +148,9 @@ EFFORTS = ["gering (< 50 T€)", "mittel (50–500 T€)", "hoch (0,5–5 Mio �
 
 # Bewertungskriterien: key, Bezeichnung, Gewicht, Leitfrage (Skala 1–5, "k. A." möglich)
 CRITERIA = [
-    # Die Schlüssel bleiben aus Kompatibilitätsgründen gleich; "kundennutzen" bewertet die Wirkung auf das Hauptziel.
-    ("kundennutzen", "Wirkung auf das Hauptziel", 0.30,
-     "Wie stark verbessert die Idee das Produkt beim angegebenen Hauptziel (Leistung, Kosten, Qualität, Zeit, "
+    # Die Schlüssel bleiben aus Kompatibilitätsgründen gleich; "kundennutzen" bewertet die Wirkung auf die Ziele.
+    ("kundennutzen", "Wirkung auf die Ziele", 0.30,
+     "Wie stark verbessert die Idee das Produkt bei den angegebenen Zielen (Leistung, Kosten, Qualität, Zeit, "
      "Sicherheit)? Wie viele Produkte oder Kunden profitieren?"),
     ("wirtschaftlichkeit", "Wirtschaftlichkeit", 0.20,
      "Stehen Entwicklungs- und Einführungsaufwand in gutem Verhältnis zum erwarteten Nutzen (Ertrag oder Einsparung)?"),
@@ -185,7 +185,7 @@ CREATE TABLE IF NOT EXISTS ideas (
     benefit TEXT NOT NULL,
     risks TEXT,
     category TEXT NOT NULL,
-    goal TEXT,                                -- Hauptziel (Schlüssel aus GOALS)
+    goal TEXT,                                -- Ziele der Idee: Schlüssel aus GOALS, kommagetrennt
     horizon TEXT,
     effort TEXT,
     status TEXT NOT NULL DEFAULT 'entwurf',
@@ -303,7 +303,7 @@ def init_db(seed=True):
         raise SystemExit(f"Die Datenbank {DB_PATH} hat ein veraltetes Schema. "
                          "Bitte die Datei löschen (Prototyp ohne Migrationen) und neu starten.")
     db.executescript(SCHEMA)
-    # Kleine Migration: Spalte "goal" (Hauptziel) für bestehende Datenbanken ergänzen
+    # Kleine Migration: Spalte "goal" (Ziele der Idee) für bestehende Datenbanken ergänzen
     if "goal" not in [r[1] for r in db.execute("PRAGMA table_info(ideas)")]:
         db.execute("ALTER TABLE ideas ADD COLUMN goal TEXT")
     if seed and db.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
@@ -335,7 +335,7 @@ def _seed_ideas(db):
                       "inkl. konformer Kühlkanäle. Qualifikation über Heißgasprüfstand.",
              benefit="Durchlaufzeit -70 %, Kosten -35 %, weniger Fehlerquellen, bessere Kühlung.",
              risks="Qualifikation additiver Bauteile für flugkritische Anwendungen; Pulverqualität.",
-             category="Antrieb", goal="kosten", horizon="1–3 Jahre", effort="hoch (0,5–5 Mio €)",
+             category="Antrieb", goal="kosten,zeit,qualitaet", horizon="1–3 Jahre", effort="hoch (0,5–5 Mio €)",
              status="in_bewertung", author=1, trl=4, campaign=1),
         dict(title="Digitaler Zwilling für Startvorbereitung",
              summary="Echtzeit-Simulation des Bodensegments zur Vorhersage von Countdown-Abbrüchen.",
@@ -353,7 +353,7 @@ def _seed_ideas(db):
              solution="Standardisiertes, verstellbares Aluminium-Gestell mit Schock-Datenlogger.",
              benefit="Einsparung ca. 80 T€ pro Jahr, weniger Abfall, Transportüberwachung.",
              risks="Gering.",
-             category="Nachhaltigkeit", goal="kosten", horizon="< 1 Jahr", effort="gering (< 50 T€)",
+             category="Nachhaltigkeit", goal="kosten,sicherheit", horizon="< 1 Jahr", effort="gering (< 50 T€)",
              status="entwurf", author=2, trl=None, campaign=None),
     ]
     for i in ideas:
@@ -635,11 +635,13 @@ NEXT_STEPS = {
 }
 
 
-def next_step_hint(idea, can, own):
-    """Hinweis für alle, die im aktuellen Schritt selbst nichts tun können: wer ist dran?
-    Liefert None, wenn kein Schritt offen ist oder ich selbst handeln kann."""
+def next_step_hint(idea, can, own, evaluated=False):
+    """Hinweis für alle, die im aktuellen Schritt selbst nichts (mehr) tun können: wer ist dran?
+    Liefert None, wenn kein Schritt offen ist oder ich selbst handeln kann. Wer schon bewertet hat,
+    sieht den Hinweis trotzdem, damit klar ist, dass als Nächstes das Innovationsmanagement entscheidet."""
     step = NEXT_STEPS.get(idea["status"])
-    if not step or can["review"] or can["evaluate"] or can["decide"] or can["implement"] or can["complete"]:
+    if not step or can["review"] or (can["evaluate"] and not evaluated) or can["decide"] or can["implement"] \
+            or can["complete"]:
         return None
     title, text, roles, exclude_author, verb = step
     db = get_db()
@@ -649,9 +651,17 @@ def next_step_hint(idea, can, own):
     seen = {u["id"] for u in audience(idea["id"])}
     users = [u for u in users if not (exclude_author and u["id"] == idea["author_id"]) and u["id"] != g.user["id"]
              and (idea["visibility"] == "alle" or u["role"] == "admin" or u["id"] in seen)]
+    if idea["status"] == "in_bewertung":
+        # Wer schon bewertet hat, muss nicht mehr angeboten werden – außer dem Innovationsmanagement (entscheidet)
+        done = {r[0] for r in db.execute("SELECT evaluator_id FROM evaluations WHERE idea_id = ?", (idea["id"],))}
+        users = [u for u in users if u["role"] == "admin" or u["id"] not in done]
     if own and exclude_author:
         reason = "Eigene Ideen kann man nicht selbst " + ("vorprüfen" if idea["status"] == "eingereicht"
                                                           else "bewerten") + " (Vier-Augen-Prinzip)."
+    elif evaluated:
+        title = "Ihre Bewertung liegt vor"
+        reason = ("Weitere Bewerter:innen können noch bewerten. Danach entscheidet das Innovationsmanagement "
+                  "über die Idee. Ihre Bewertung können Sie unten weiterhin ändern.")
     else:
         reason = text
     users = [(u, verb.get(u["role"], "bewerten") if isinstance(verb, dict) else verb) for u in users]
@@ -703,6 +713,12 @@ def load_user():
         g.user = get_db().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
 
 
+def goals_of(value):
+    """Ziele einer Idee als Liste von Schlüsseln (gespeichert kommagetrennt, Reihenfolge wie in GOALS)."""
+    keys = set((value or "").split(","))
+    return [k for k in GOALS if k in keys]
+
+
 def anzahl(n, einzahl, mehrzahl):
     """Deutsche Mengenangabe statt „Idee(n)“: anzahl(1, "Idee", "Ideen") -> "1 Idee"."""
     return f"{n} {einzahl if n == 1 else mehrzahl}"
@@ -711,14 +727,14 @@ def anzahl(n, einzahl, mehrzahl):
 @app.context_processor
 def inject_globals():
     return dict(ROLES=ROLES, STATUS=STATUS, CATEGORIES=CATEGORIES, CRITERIA=CRITERIA,
-                HORIZONS=HORIZONS, EFFORTS=EFFORTS, TRL=TRL, REVIEW_CHECKS=REVIEW_CHECKS, GOALS=GOALS,
+                HORIZONS=HORIZONS, EFFORTS=EFFORTS, TRL=TRL, REVIEW_CHECKS=REVIEW_CHECKS, GOALS=GOALS, goals_of=goals_of,
                 DEADLINES=DEADLINES, has_role=has_role, is_admin=is_admin,
                 overdue_days=overdue_days, days_since=days_since, anzahl=anzahl)
 
 
 IDEA_FIELDS = ["title", "summary", "problem", "solution", "benefit", "risks",
                "category", "goal", "horizon", "effort", "trl", "campaign_id"]
-REQUIRED_FIELDS = {"title": "Titel", "summary": "Kurzbeschreibung", "goal": "Hauptziel",      # Reihenfolge wie im Formular
+REQUIRED_FIELDS = {"title": "Titel", "summary": "Kurzbeschreibung", "goal": "Ziele der Idee",  # Reihenfolge wie im Formular
                    "category": "Kategorie",
                    "problem": "Problem / Ausgangslage", "solution": "Lösungsidee", "benefit": "Nutzen"}
 
@@ -731,8 +747,8 @@ def read_idea_form():
         "SELECT 1 FROM campaigns WHERE id=?", (cid,)).fetchone() else None
     if data["category"] not in CATEGORIES:
         data["category"] = ""
-    if data["goal"] not in GOALS:
-        data["goal"] = ""
+    # Ziele: Mehrfachauswahl (Checkboxen "goals"), nur gültige Schlüssel, kommagetrennt gespeichert
+    data["goal"] = ",".join(goals_of(",".join(request.form.getlist("goals"))))
     missing = [label for f, label in REQUIRED_FIELDS.items() if not data[f]]
     return data, missing
 
@@ -770,7 +786,7 @@ def my_tasks():
         for r in db.execute(f"""SELECT i.id, i.title FROM ideas i WHERE i.status='eingereicht'
                                 AND i.author_id != ? AND {vis_sql}""", [g.user["id"]] + vis_params):
             tasks.append(("Vorprüfung durchführen", r))
-    if has_role("bewerter"):
+    if has_role("bewerter") and not is_admin():   # das Innovationsmanagement entscheidet, bewertet nur optional
         for r in db.execute(f"""SELECT i.id, i.title FROM ideas i WHERE i.status='in_bewertung'
                                 AND i.author_id != ? AND {vis_sql}
                                 AND i.id NOT IN (SELECT idea_id FROM evaluations WHERE evaluator_id = ?)""",
@@ -780,9 +796,11 @@ def my_tasks():
                         (g.user["id"],)):
         tasks.append(("Idee überarbeiten", r))
     if is_admin():
-        for r in db.execute("""SELECT id, title FROM ideas WHERE status='in_bewertung'
-                               AND (SELECT COUNT(*) FROM evaluations e WHERE e.idea_id = ideas.id) >= 2"""):
-            tasks.append(("Entscheidung treffen", r))
+        for r in db.execute("""SELECT id, title, (SELECT COUNT(*) FROM evaluations e WHERE e.idea_id = ideas.id) AS n
+                               FROM ideas WHERE status='in_bewertung' AND
+                               (SELECT COUNT(*) FROM evaluations e WHERE e.idea_id = ideas.id) >= 1"""):
+            tasks.append((f"Entscheidung treffen ({anzahl(r['n'], 'Bewertung', 'Bewertungen')} liegen vor)"
+                          if r["n"] != 1 else "Entscheidung treffen (1 Bewertung liegt vor)", r))
         for r in db.execute("SELECT id, title FROM ideas WHERE status='angenommen'"):
             tasks.append(("Umsetzung starten (Verantwortliche:n festlegen)", r))
     for r in db.execute("SELECT id, title FROM ideas WHERE status='in_umsetzung' AND impl_owner_id = ?",
@@ -1033,7 +1051,7 @@ def idea_detail(idea_id):
         if idea["status"] != "entwurf" else []
     ko_flag = any(e["sicherheit"] == 1 for e in evals)
     users = db.execute("SELECT * FROM users ORDER BY name").fetchall() if can["implement"] else []
-    pending = next_step_hint(idea, can, own)
+    pending = next_step_hint(idea, can, own, evaluated=my_eval is not None)
     feedback = latest_feedback(idea_id) if idea["status"] in (
         "ueberarbeitung", "abgelehnt", "zurueckgestellt", "angenommen", "in_umsetzung", "weitergeleitet") else None
     # In der Vorprüfung beendet (abgelehnt ohne Bewertungen oder weitergeleitet)? Dann endet der Ablauf bei Schritt 2.
@@ -1305,7 +1323,7 @@ def kpis():
     authors = {i["author_id"] for i in ideas}
     by_status = {k: sum(1 for i in ideas if i["status"] == k) for k in STATUS if k != "entwurf"}
     by_cat = {c: sum(1 for i in ideas if i["category"] == c) for c in CATEGORIES}
-    by_goal = {k: sum(1 for i in ideas if i["goal"] == k) for k in GOALS}
+    by_goal = {k: sum(1 for i in ideas if k in goals_of(i["goal"])) for k in GOALS}   # Mehrfachnennung möglich
     # Weitergeleitete Ideen sind keine Entscheidung über Produktinnovation -> nicht in die Annahmequote
     decided = [i for i in ideas if i["status"] in ("angenommen", "in_umsetzung", "umgesetzt", "zurueckgestellt", "abgelehnt")]
     accepted = [i for i in decided if i["status"] in ("angenommen", "in_umsetzung", "umgesetzt")]
@@ -1435,11 +1453,11 @@ def export_csv():
            ORDER BY i.id""").fetchall()
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["ID", "Titel", "Kategorie", "Hauptziel", "Status", "Einreicher", "Abteilung", "Eingereicht",
+    w.writerow(["ID", "Titel", "Kategorie", "Ziele", "Status", "Einreicher", "Abteilung", "Eingereicht",
                 "Sichtbarkeit", "TRL", "Unterstützungen", "Anzahl Bewertungen", "Score"] + [c[1] for c in CRITERIA])
     for r in rows:
         evals, total, per, _ = idea_scores(r["id"])
-        w.writerow([r["id"], r["title"], r["category"], GOALS[r["goal"]][0] if r["goal"] in GOALS else "",
+        w.writerow([r["id"], r["title"], r["category"], ", ".join(GOALS[k][0] for k in goals_of(r["goal"])),
                     STATUS[r["status"]][0], r["author_name"],
                     r["author_department"], r["submitted_at"],
                     "alle" if r["visibility"] == "alle" else "eingeschränkt", r["trl"] or "",

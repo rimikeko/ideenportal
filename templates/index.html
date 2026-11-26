@@ -91,7 +91,7 @@
         <td><a href="{{ url_for('idea_detail', idea_id=i.id) }}"><b>{{ i.title }}</b></a>{% if i.visibility == 'eingeschraenkt' %} <span class="badge grey" title="Nur für einen festgelegten Benutzerkreis sichtbar">🔒 eingeschränkt</span>{% endif %}<br><span class="small muted">{{ i.summary|truncate(110) }}{% if not mine_f %} · {{ i.author_name }}{% endif %}</span>
           {% if i.feedback %}<div class="small feedback-line"><b>Rückmeldung:</b> {{ i.feedback.note|truncate(140) }} <span class="muted">– {{ i.feedback.user_name }}</span></div>
           {% elif mine_f and i.status == 'entwurf' %}<div class="small feedback-line">Noch nicht eingereicht – <a href="{{ url_for('idea_edit', idea_id=i.id) }}">weiter bearbeiten</a></div>{% endif %}</td>
-        <td class="small">{{ i.category }}{% if i.goal in GOALS %}<br><span class="muted">Ziel: {{ GOALS[i.goal][0] }}</span>{% endif %}</td>
+        <td class="small">{{ i.category }}{% if goals_of(i.goal) %}<br><span class="muted">{% for k in goals_of(i.goal) %}{{ GOALS[k][0] }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}</td>
         <td><span class="badge {{ STATUS[i.status][1] }}">{{ STATUS[i.status][0] }}</span>{% if i.overdue and (is_admin() or has_role('reviewer','bewerter')) %}<br><span class="badge red">⏱ {{ i.overdue }} Tage überfällig</span>{% endif %}</td>
         <td class="num">{{ i.n_supports }}</td><td class="num">{{ i.n_comments }}</td>
         <td class="num">{{ i.n_evals }}</td>

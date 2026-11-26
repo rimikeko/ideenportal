@@ -13,7 +13,7 @@
 {% set targets = [
   'beschreibung',
   'review' if can.review else 'naechster-schritt' if pending and pos == 1 else 'reviews' if reviews else None,
-  'bewertung' if can.evaluate else 'naechster-schritt' if pending and pos == 2 else 'ergebnis' if evals else None,
+  'bewertung' if can.evaluate and not can.decide else 'naechster-schritt' if pending and pos == 2 else 'ergebnis' if evals else None,
   'entscheidung' if can.decide else 'verlauf' if pos >= 3 else None,
   'umsetzung' if (can.implement or pos == 4) else 'naechster-schritt' if pending and idea.status == 'angenommen' else None,
 ] %}
@@ -34,7 +34,7 @@
 {% endif %}
 
 <h1>#{{ idea.id }} {{ idea.title }} <span class="badge {{ STATUS[idea.status][1] }}">{{ STATUS[idea.status][0] }}</span>
-  {% if idea.goal in GOALS %}<span class="badge blue" title="{{ GOALS[idea.goal][1] }}">Ziel: {{ GOALS[idea.goal][0] }}</span>{% endif %}
+  {% for k in goals_of(idea.goal) %}<span class="badge blue" title="{{ GOALS[k][1] }}">{{ GOALS[k][0] }}</span>{% endfor %}
   {% if overdue_days(idea) %}<span class="badge red" title="Bearbeitungsfrist {{ DEADLINES[idea.status] }} Tage">⏱ {{ overdue_days(idea) }} Tage überfällig</span>{% endif %}
 </h1>
 {% if campaign %}<p class="small">Beitrag zur Kampagne <a href="{{ url_for('index', kampagne=campaign.id) }}"><b>{{ campaign.title }}</b></a></p>{% endif %}
@@ -144,11 +144,42 @@
   </form>
   {% endif %}
 
+
+  {% if can.decide %}
+  <form id="entscheidung" class="card" method="post" action="{{ url_for('idea_decide', idea_id=idea.id) }}">
+    <h2>Entscheidung</h2>
+    <p class="muted small">Es {{ 'liegt' if evals|length == 1 else 'liegen' }} {{ anzahl(evals|length, 'Bewertung', 'Bewertungen') }} vor{% if total is not none %}, Score {{ '%.2f'|format(total) }}{% endif %} · {{ anzahl(supporters|length, 'Unterstützung', 'Unterstützungen') }}.{% if evals|length < 2 %} <b>Empfehlung: mindestens 2 Bewertungen abwarten.</b>{% endif %}</p>
+    {% if ko_flag %}<p class="flash error small">K.-o.-Hinweis: Mindestens eine Bewertung stuft „Sicherheit & Zulassung“ mit 1 ein. Bitte vor einer Annahme klären.</p>{% endif %}
+    {% if evals %}
+    <div class="eval-overview">
+      <b class="small">Bewertungen im Überblick</b>
+      {% for e in evals %}
+      <div class="small"><b>{{ e.evaluator_name }}</b> <span class="muted">({{ e.evaluator_department }})</span> – Score {{ '%.2f'|format(weighted_score(e)) }}{% if e.sicherheit == 1 %} <span class="badge red">K.-o. Sicherheit</span>{% endif %}
+        {% if e.comment %}<br><span class="muted">„{{ e.comment }}“</span>{% endif %}</div>
+      {% endfor %}
+      {% set uneinig = [] %}{% for key, label, w, q in CRITERIA %}{% if spread[key] >= 3 %}{% set _ = uneinig.append(label) %}{% endif %}{% endfor %}
+      {% if uneinig %}<div class="small"><span class="badge amber">uneinig</span> bei {{ uneinig|join(', ') }} – Diskussion empfohlen</div>{% endif %}
+      <a class="small" href="#ergebnis">Alle Kriterien im Detail ↓</a>
+    </div>
+    {% endif %}
+    <div class="radio-row">
+      <label><input type="radio" name="decision" value="angenommen" required> Annehmen</label>
+      <label><input type="radio" name="decision" value="zurueckgestellt"> Zurückstellen</label>
+      <label><input type="radio" name="decision" value="abgelehnt"> Ablehnen</label>
+    </div>
+    <label>Begründung * <span class="hint">– wird der Einreicherin / dem Einreicher angezeigt</span></label>
+    <textarea name="comment" required></textarea>
+    <div class="actions"><button class="btn">Entscheidung speichern</button></div>
+  </form>
+  {% endif %}
+
   {% if can.evaluate %}
-  <form id="bewertung" class="card" method="post" action="{{ url_for('idea_evaluate', idea_id=idea.id) }}">
+  {% if can.decide %}<details class="card self-eval" {% if my_eval %}open{% endif %}>
+    <summary><b>{{ 'Eigene Bewertung ändern' if my_eval else 'Selbst mitbewerten (optional)' }}</b> <span class="small muted">– als Innovationsmanagement entscheiden Sie normalerweise nur</span></summary>{% endif %}
+  <form id="bewertung" class="{{ '' if can.decide else 'card' }}" method="post" action="{{ url_for('idea_evaluate', idea_id=idea.id) }}">
     <h2>{{ 'Meine Bewertung ändern' if my_eval else 'Bewertung abgeben' }}</h2>
     <p class="small">Die Bewertung beurteilt, <b>wie gut</b> die Idee ist. Mehrere Fachleute bewerten unabhängig voneinander; daraus entsteht der Score, auf dessen Basis das Innovationsmanagement entscheidet.</p>
-    {% if idea.goal in GOALS %}<p class="scope small"><b>Hauptziel dieser Idee:</b> {{ GOALS[idea.goal][1] }}. Daran bemisst sich das Kriterium „Wirkung auf das Hauptziel“.</p>{% endif %}
+    {% if goals_of(idea.goal) %}<p class="scope small"><b>{{ 'Ziel' if goals_of(idea.goal)|length == 1 else 'Ziele' }} dieser Idee:</b> {% for k in goals_of(idea.goal) %}{{ GOALS[k][1] }}{{ '; ' if not loop.last }}{% endfor %}. Daran bemisst sich das Kriterium „Wirkung auf die Ziele“.</p>{% endif %}
     <p class="muted small">Skala 1 (sehr schwach) bis 5 (sehr stark). Wählen Sie „k. A.“, wenn Sie ein Kriterium fachlich nicht beurteilen können – es wird dann aus Ihrer Bewertung herausgerechnet (mind. 4 Kriterien nötig). Die Einzelbewertungen anderer sehen Sie erst nach Abgabe Ihrer eigenen.</p>
     {% for key, label, weight, question in CRITERIA %}
     <div class="rating">
@@ -164,22 +195,7 @@
     <textarea name="comment">{{ my_eval.comment if my_eval else '' }}</textarea>
     <div class="actions"><button class="btn">Bewertung speichern</button></div>
   </form>
-  {% endif %}
-
-  {% if can.decide %}
-  <form id="entscheidung" class="card" method="post" action="{{ url_for('idea_decide', idea_id=idea.id) }}">
-    <h2>Entscheidung</h2>
-    <p class="muted small">Es {{ 'liegt' if evals|length == 1 else 'liegen' }} {{ anzahl(evals|length, 'Bewertung', 'Bewertungen') }} vor{% if total is not none %}, Score {{ '%.2f'|format(total) }}{% endif %} · {{ anzahl(supporters|length, 'Unterstützung', 'Unterstützungen') }}.{% if evals|length < 2 %} <b>Empfehlung: mindestens 2 Bewertungen abwarten.</b>{% endif %}</p>
-    {% if ko_flag %}<p class="flash error small">K.-o.-Hinweis: Mindestens eine Bewertung stuft „Sicherheit & Zulassung“ mit 1 ein. Bitte vor einer Annahme klären.</p>{% endif %}
-    <div class="radio-row">
-      <label><input type="radio" name="decision" value="angenommen" required> Annehmen</label>
-      <label><input type="radio" name="decision" value="zurueckgestellt"> Zurückstellen</label>
-      <label><input type="radio" name="decision" value="abgelehnt"> Ablehnen</label>
-    </div>
-    <label>Begründung * <span class="hint">– wird der Einreicherin / dem Einreicher angezeigt</span></label>
-    <textarea name="comment" required></textarea>
-    <div class="actions"><button class="btn">Entscheidung speichern</button></div>
-  </form>
+  {% if can.decide %}</details>{% endif %}
   {% endif %}
 
   {% if can.implement %}
@@ -240,7 +256,7 @@
     <dl class="meta">
       <dt>Einreicher:in</dt><dd>{{ idea.author_name }}<br><span class="small muted">{{ idea.author_department }}</span></dd>
       <dt>Kategorie</dt><dd>{{ idea.category }}</dd>
-      <dt>Hauptziel</dt><dd>{{ GOALS[idea.goal][1] if idea.goal in GOALS else '–' }}</dd>
+      <dt>Ziele</dt><dd>{% for k in goals_of(idea.goal) %}{{ GOALS[k][0] }}{% if not loop.last %}<br>{% endif %}{% else %}–{% endfor %}</dd>
       <dt>Reifegrad</dt><dd>{% if idea.trl %}TRL {{ idea.trl }} <span class="small muted">· {{ TRL[idea.trl] }}</span>{% else %}–{% endif %}</dd>
       <dt>Zeithorizont</dt><dd>{{ idea.horizon or '–' }}</dd>
       <dt>Aufwand</dt><dd>{{ idea.effort or '–' }}</dd>

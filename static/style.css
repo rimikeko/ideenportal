@@ -120,3 +120,9 @@ details.circle[open] summary{margin-bottom:8px;border-bottom:1px solid var(--lin
 .users button>.badge{align-self:center}
 .scope{padding:10px 12px;border-radius:8px;background:#f3f6ff;border:1px solid var(--line);margin-bottom:10px}
 .radio-col{display:grid;gap:6px;margin-top:10px}.radio-col label{font-weight:normal}
+.goals{border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:12px 0 0}
+.goals legend{font-weight:600;padding:0 4px}
+.goal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:2px 16px}
+.goals legend .hint{font-weight:normal}
+.eval-overview{display:grid;gap:6px;margin:8px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fafbfc}
+.self-eval summary{cursor:pointer}.self-eval[open] summary{margin-bottom:10px}

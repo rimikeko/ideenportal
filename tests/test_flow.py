@@ -12,12 +12,12 @@ def ok(r, code=200): assert r.status_code == code, (r.status_code, r.data[:300])
 login(1)
 for p in ["/", "/?sort=score", "/ideen/1", "/ideen/2", "/ideen/neu"]: ok(c.get(p))
 ok(c.get("/ideen/3"), 404)  # Entwurf eines anderen
-r = c.post("/ideen/neu", data=dict(title="Test", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goal="produkt", action="submit")); ok(r, 302)
+r = c.post("/ideen/neu", data=dict(title="Test", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goals="produkt", action="submit")); ok(r, 302)
 nid = int(r.headers["Location"].rsplit("/",1)[1])
 ok(c.post(f"/ideen/{nid}/review", data=dict(decision="freigegeben", comment="x")), 403)  # Einreicher darf nicht reviewen
 login(3); ok(c.post(f"/ideen/{nid}/review", data=dict(decision="ueberarbeitung", comment="mehr Zahlen")), 302)
 login(1); ok(c.get(f"/ideen/{nid}/bearbeiten"))
-ok(c.post(f"/ideen/{nid}/bearbeiten", data=dict(title="Test 2", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goal="produkt", action="submit")), 302)
+ok(c.post(f"/ideen/{nid}/bearbeiten", data=dict(title="Test 2", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goals="produkt", action="submit")), 302)
 login(3); ok(c.post(f"/ideen/{nid}/review", data=dict(CHK, decision="freigegeben", comment="ok")), 302)
 sc = {k: 4 for k in m.CRITERIA_KEYS}
 for u in (4, 5): login(u); ok(c.post(f"/ideen/{nid}/bewertung", data=dict(sc, comment="gut")), 302)
@@ -36,16 +36,16 @@ assert names == {"Max Mustermann", "Jonas Weber", "Dr. Miriam Schulz", "Lea Fisc
 login(1); ok(c.post("/ideen/2/zurueckziehen"), 403)          # fremde Idee
 login(2); ok(c.post("/ideen/2/zurueckziehen"), 302)
 ok(c.get("/ideen/2/bearbeiten"))
-ok(c.post("/ideen/2/bearbeiten", data=dict(title="Zwilling v2", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goal="produkt", action="submit")), 302)
+ok(c.post("/ideen/2/bearbeiten", data=dict(title="Zwilling v2", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goals="produkt", action="submit")), 302)
 ok(c.post("/ideen/2/zurueckziehen"), 302)                    # nochmal ok, da wieder eingereicht
-ok(c.post("/ideen/2/bearbeiten", data=dict(title="Zwilling v3", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goal="produkt", action="submit")), 302)
+ok(c.post("/ideen/2/bearbeiten", data=dict(title="Zwilling v3", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goals="produkt", action="submit")), 302)
 login(3); ok(c.post("/ideen/2/review", data=dict(CHK, decision="freigegeben", comment="ok")), 302)
 login(2); ok(c.post("/ideen/2/zurueckziehen"), 403)          # nach Review nicht mehr
 ok(c.get("/ideen/2/bearbeiten"), 403)
 # Admin bearbeitet Idee 1 (in Bewertung) – Status bleibt
 login(6); r = c.get("/ideen/1"); assert "Bearbeiten (Innovationsmanagement)" in r.data.decode()
 r = c.get("/ideen/1/bearbeiten"); ok(r); assert "value=\"submit\"" not in r.data.decode()
-ok(c.post("/ideen/1/bearbeiten", data=dict(title="Korrigiert", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goal="produkt", action="submit")), 302)
+ok(c.post("/ideen/1/bearbeiten", data=dict(title="Korrigiert", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goals="produkt", action="submit")), 302)
 with m.app.app_context():
     row = m.get_db().execute("SELECT title, status FROM ideas WHERE id=1").fetchone()
     assert tuple(row) == ("Korrigiert", "in_bewertung"), tuple(row)
@@ -61,10 +61,10 @@ ok(c.get("/ideen/1/bearbeiten"), 404); ok(c.post("/ideen/1/review", data=dict(de
 login(5); ok(c.get("/ideen/1"))   # Karl ist im Kreis
 # Eingeschraenkt ohne Auswahl -> Fehler
 login(2)
-r = c.post("/ideen/neu", data=dict(title="Geheim", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goal="produkt", action="submit", visibility="eingeschraenkt"))
+r = c.post("/ideen/neu", data=dict(title="Geheim", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goals="produkt", action="submit", visibility="eingeschraenkt"))
 ok(r); assert "mindestens einen Benutzerkreis" in r.data.decode()
 # nur fuer Karl (5) sichtbar
-r = c.post("/ideen/neu", data=dict(title="Geheim", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goal="produkt", action="submit", visibility="eingeschraenkt", user_ids="5")); ok(r, 302)
+r = c.post("/ideen/neu", data=dict(title="Geheim", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goals="produkt", action="submit", visibility="eingeschraenkt", user_ids="5")); ok(r, 302)
 gid = int(r.headers["Location"].rsplit("/",1)[1])
 login(3); ok(c.get(f"/ideen/{gid}"), 404); assert "Geheim" not in c.get("/").data.decode()   # Reviewerin sieht nichts, keine Aufgabe
 login(5); ok(c.get(f"/ideen/{gid}"))
@@ -76,12 +76,12 @@ ok(c.post("/kreise/1", data=dict(name="Hack", member_ids=["2"])), 403)        # 
 ok(c.post("/kreise/1/loeschen"), 403)
 login(6); r = c.post("/kreise/1/loeschen", follow_redirects=True); assert "noch von 1 Idee" in r.data.decode()
 # Sichtbarkeit fuer Kreis "Team X" -> Reviewerin 3 sieht die Idee
-login(2); ok(c.post("/ideen/neu", data=dict(title="TeamIdee", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goal="produkt", action="submit", visibility="eingeschraenkt", circle_ids="3")), 302)
+login(2); ok(c.post("/ideen/neu", data=dict(title="TeamIdee", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goals="produkt", action="submit", visibility="eingeschraenkt", circle_ids="3")), 302)
 login(3); assert "TeamIdee" in c.get("/").data.decode()
 login(4); assert "TeamIdee" not in c.get("/").data.decode()
 
 # --- Review ohne Checkliste wird nicht freigegeben
-login(1); r = c.post("/ideen/neu", data=dict(title="Kryotank Sensorik", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goal="produkt", action="submit")); kid = int(r.headers["Location"].rsplit("/",1)[1])
+login(1); r = c.post("/ideen/neu", data=dict(title="Kryotank Sensorik", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goals="produkt", action="submit")); kid = int(r.headers["Location"].rsplit("/",1)[1])
 login(3); c.post(f"/ideen/{kid}/review", data=dict(decision="freigegeben", comment="ok"))
 with m.app.app_context(): assert m.get_db().execute("SELECT status FROM ideas WHERE id=?", (kid,)).fetchone()[0] == "eingereicht"
 ok(c.post(f"/ideen/{kid}/review", data=dict(CHK, decision="freigegeben", comment="ok", ip_flag="on")), 302)
@@ -121,7 +121,7 @@ ok(c.get("/export.csv"))
 
 # Hinweis "Review ausstehend" mit Benutzerwechsel für Einreicher:in / eigene Idee
 login(1)
-r = c.post("/ideen/neu", data=dict(title="Hinweis-Test Ventil", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goal="produkt", action="submit"))
+r = c.post("/ideen/neu", data=dict(title="Hinweis-Test Ventil", summary="s", problem="p", solution="l", benefit="b", category="Antrieb", goals="produkt", action="submit"))
 nid = int(r.headers["Location"].rstrip("/").split("/")[-1])
 page = c.get(f"/ideen/{nid}").get_data(as_text=True)
 assert "Vorprüfung ausstehend" in page and "Vier-Augen-Prinzip" in page and "Als Dr. Miriam Schulz" in page
@@ -140,12 +140,14 @@ assert "verdeckt" in c.get("/").get_data(as_text=True)
 login(6); assert "4.00" in c.get(f"/ideen/{nid}").get_data(as_text=True)
 assert c.post("/login?next=//evil.example", data={"user_id": 3}).headers["Location"].endswith("/")
 
-# --- Produktinnovation statt Vorschlagswesen: Hauptziel ist Pflicht und muss gültig sein
+# --- Produktinnovation statt Vorschlagswesen: mindestens ein gültiges Ziel ist Pflicht
 login(1)
 base = dict(title="Ergonomische Stühle", summary="s", problem="p", solution="l", benefit="b", category="Sonstiges", action="submit")
-r = c.post("/ideen/neu", data=base); ok(r); assert "Hauptziel" in r.data.decode() and "rot markiert" in r.data.decode()
-r = c.post("/ideen/neu", data=dict(base, goal="komfort")); ok(r)                       # ungültiges Ziel
-r = c.post("/ideen/neu", data=dict(base, goal="kosten")); ok(r, 302); bid = int(r.headers["Location"].rsplit("/", 1)[1])
+r = c.post("/ideen/neu", data=base); ok(r); assert "Ziele der Idee" in r.data.decode() and "rot markiert" in r.data.decode()
+r = c.post("/ideen/neu", data=dict(base, goals="komfort")); ok(r)                      # ungültiges Ziel
+r = c.post("/ideen/neu", data=dict(base, goals=["kosten", "qualitaet", "komfort"])); ok(r, 302); bid = int(r.headers["Location"].rsplit("/", 1)[1])
+with m.app.app_context(): assert m.get_db().execute("SELECT goal FROM ideas WHERE id=?", (bid,)).fetchone()[0] == "kosten,qualitaet"   # mehrere Ziele, ungültige verworfen
+d = c.get(f"/ideen/{bid}").get_data(as_text=True); assert "Kosteneinsparung</span>" in d and "Qualität &amp; Zuverlässigkeit</span>" in d
 # Vorprüfung: ohne Prüfpunkt "Produktbezug" keine Freigabe
 login(3)
 no_scope = {k: v for k, v in CHK.items() if k != "check_produktbezug"}
@@ -157,8 +159,8 @@ login(1); page = c.get(f"/ideen/{bid}").get_data(as_text=True)
 assert "An das betriebliche Vorschlagswesen weitergeleitet" in page and "nicht abgelehnt" in page and "Arbeitsplatzthema" in page
 mine = c.get("/?meine=1").get_data(as_text=True)
 assert "Ergonomische Stühle" in mine and "Rückmeldung:" in mine and "Digitaler Zwilling" not in mine   # nur eigene Ideen
-login(6); k = c.get("/kennzahlen").get_data(as_text=True); assert "An Vorschlagswesen weitergeleitet" in k and "Ideen nach Hauptziel" in k
-assert "Hauptziel" in c.get("/export.csv").get_data(as_text=True).splitlines()[0]
+login(6); k = c.get("/kennzahlen").get_data(as_text=True); assert "An Vorschlagswesen weitergeleitet" in k and "Ideen nach Ziel" in k
+assert ";Ziele;" in c.get("/export.csv").get_data(as_text=True).splitlines()[0]
 
 # --- Neue Benutzer:innen: Begrüßung und Hilfe; erfahrene sehen keine Begrüßung
 login(7); assert "Willkommen im Ideenportal, Paul" in c.get("/").get_data(as_text=True)
@@ -166,7 +168,7 @@ ok(c.get("/so-gehts")); assert "betrieblichen Vorschlagswesen" in c.get("/ideen/
 login(1); assert "Willkommen im Ideenportal" not in c.get("/").get_data(as_text=True)
 
 # --- Überarbeitung: Rückfragen stehen auf der Detailseite und im Bearbeitungsformular
-login(1); r = c.post("/ideen/neu", data=dict(base, title="Leichtere Verkleidung", goal="produkt")); uid_ = int(r.headers["Location"].rsplit("/", 1)[1])
+login(1); r = c.post("/ideen/neu", data=dict(base, title="Leichtere Verkleidung", goals="produkt")); uid_ = int(r.headers["Location"].rsplit("/", 1)[1])
 login(3); c.post(f"/ideen/{uid_}/review", data=dict(decision="ueberarbeitung", comment="Bitte Masseneinsparung beziffern."))
 login(1)
 assert "Rückfragen aus der Vorprüfung" in c.get(f"/ideen/{uid_}").get_data(as_text=True)
@@ -178,5 +180,22 @@ login(6); ok(c.post("/kampagnen/1", data=dict(title="Herstellkosten Oberstufe -2
 assert "Herstellkosten Oberstufe -25 %" in c.get("/kampagnen").get_data(as_text=True)
 ok(c.post("/kampagnen/1", data=dict(action="beenden")), 302)
 assert "-25 %" not in c.get("/ideen/neu").get_data(as_text=True)      # beendete Kampagne nicht mehr wählbar
+
+# --- Nach der eigenen Bewertung: Hinweis, dass das Innovationsmanagement entscheidet; Aufgabe ab 1 Bewertung
+login(2); r = c.post("/ideen/neu", data=dict(base, title="Leichtere Stufentrennung", goals="produkt")); eid = int(r.headers["Location"].rsplit("/", 1)[1])
+login(3); c.post(f"/ideen/{eid}/review", data=dict(CHK, decision="freigegeben", comment="ok"))
+login(5); c.post(f"/ideen/{eid}/bewertung", data={k: "4" for k in m.CRITERIA_KEYS})
+page = c.get(f"/ideen/{eid}").get_data(as_text=True)
+assert "Ihre Bewertung liegt vor" in page and "Als Sabine Wolf (Innovationsmanagement) entscheiden" in page
+assert "Als Dr. Karl Neumann" not in page and "Als Lea Fischer (Bewerter:in) bewerten" in page   # wer schon bewertet hat, fehlt
+login(6); assert f"Entscheidung treffen (1 Bewertung liegt vor):</b> <a href=\"/ideen/{eid}\"" in c.get("/").get_data(as_text=True)
+
+# --- Entscheidung: Einzelbewertungen direkt im Entscheidungsformular; Innovationsmanagement bewertet nur optional
+login(6); page = c.get(f"/ideen/{eid}").get_data(as_text=True)
+i = page.index('id="entscheidung"'); j = page.index("</form>", i)
+assert "Bewertungen im Überblick" in page[i:j] and "Dr. Karl Neumann" in page[i:j] and "<form" not in page[i + 5:j]   # keine verschachtelten Formulare
+assert 'name="decision" value="angenommen"' in page[i:j] and "Entscheidung speichern" in page[i:j]
+assert "Selbst mitbewerten (optional)" in page and page.index('id="entscheidung"') < page.index('id="bewertung"')
+assert f"Bewertung abgeben:</b> <a href=\"/ideen/{eid}\"" not in c.get("/").get_data(as_text=True)
 
 print("ALLE TESTS OK")
