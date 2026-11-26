@@ -1,0 +1,63 @@
+{% extends "base.html" %}{% block title %}Übersicht{% endblock %}
+{% block content %}
+<h1>{% if campaign %}Kampagne: {{ campaign.title }}{% elif sort == 'score' %}Ranking nach Gesamtscore{% else %}Ideenübersicht{% endif %}</h1>
+{% if campaign %}
+<div class="card campaign-head">
+  <p><b>Problemstellung:</b> {{ campaign.problem }}</p>
+  {% if campaign.focus %}<p class="small">{{ campaign.focus }}</p>{% endif %}
+  <p class="small muted">Sponsor:in {{ campaign.sponsor_name }}{% if campaign.deadline %} · Einreichung bis {{ campaign.deadline }}{% endif %}</p>
+  <a class="btn" href="{{ url_for('idea_new', kampagne=campaign.id) }}">Idee zu dieser Kampagne einreichen</a>
+  <a class="small" style="margin-left:10px" href="{{ url_for('index') }}">alle Ideen anzeigen</a>
+</div>
+{% endif %}
+
+<div class="stats">
+  <a class="stat {% if not status_f %}active{% endif %}" href="{{ url_for('index', sort=sort, kampagne=camp_f or None) }}"><b>{{ counts.values()|sum }}</b><span>Alle</span></a>
+  {% for key, (label, color) in STATUS.items() %}
+  <a class="stat {% if status_f == key %}active{% endif %}" href="{{ url_for('index', status=key, sort=sort, kampagne=camp_f or None) }}"><b>{{ counts[key] }}</b><span>{{ label }}</span></a>
+  {% endfor %}
+</div>
+
+{% if tasks %}
+<div class="card">
+  <h2>Meine Aufgaben ({{ tasks|length }})</h2>
+  <ul class="tasks">
+  {% for what, idea in tasks %}<li><b>{{ what }}:</b> <a href="{{ url_for('idea_detail', idea_id=idea.id) }}">#{{ idea.id }} {{ idea.title }}</a></li>{% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<div class="card">
+  <form class="filters" method="get">
+    <input type="search" name="q" value="{{ q }}" placeholder="Suche in Titel und Beschreibung …">
+    <select name="category"><option value="">Alle Kategorien</option>
+      {% for c in CATEGORIES %}<option {% if c == cat_f %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+    <select name="status"><option value="">Alle Status</option>
+      {% for k,(l,_) in STATUS.items() %}<option value="{{ k }}" {% if k == status_f %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    <select name="kampagne"><option value="">Alle Kampagnen</option>
+      {% for c in campaigns %}<option value="{{ c.id }}" {% if c.id|string == camp_f %}selected{% endif %}>{{ c.title }}</option>{% endfor %}</select>
+    <select name="sort"><option value="neu">Neueste zuerst</option><option value="score" {% if sort=='score' %}selected{% endif %}>Bester Score zuerst</option><option value="unterstuetzung" {% if sort=='unterstuetzung' %}selected{% endif %}>Meiste Unterstützung</option></select>
+    <button class="btn secondary">Filtern</button>
+  </form>
+  {% if ideas %}
+  <table>
+    <thead><tr><th>#</th><th>Idee</th><th>Kategorie</th><th>Status</th><th class="num" title="Unterstützungen">👍</th><th class="num" title="Kommentare">💬</th><th class="num">Bewertungen</th><th class="num">Score</th></tr></thead>
+    <tbody>
+    {% for i in ideas %}
+      <tr>
+        <td class="muted">{{ i.id }}</td>
+        <td><a href="{{ url_for('idea_detail', idea_id=i.id) }}"><b>{{ i.title }}</b></a>{% if i.visibility == 'eingeschraenkt' %} <span class="badge grey" title="Nur für einen festgelegten Benutzerkreis sichtbar">🔒 eingeschränkt</span>{% endif %}<br><span class="small muted">{{ i.summary|truncate(110) }} · {{ i.author_name }}</span></td>
+        <td class="small">{{ i.category }}</td>
+        <td><span class="badge {{ STATUS[i.status][1] }}">{{ STATUS[i.status][0] }}</span>{% if i.overdue and (is_admin() or has_role('reviewer','bewerter')) %}<br><span class="badge red">⏱ {{ i.overdue }} T überfällig</span>{% endif %}</td>
+        <td class="num">{{ i.n_supports }}</td><td class="num">{{ i.n_comments }}</td>
+        <td class="num">{{ i.n_evals }}</td>
+        <td class="num">{% if i.score is not none %}<b>{{ '%.2f'|format(i.score) }}</b>{% else %}<span class="muted">–</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="muted">Keine Ideen gefunden. <a href="{{ url_for('idea_new') }}">Jetzt eine Idee einreichen</a></p>
+  {% endif %}
+</div>
+{% endblock %}

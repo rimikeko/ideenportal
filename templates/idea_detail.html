@@ -1,0 +1,233 @@
+{% extends "base.html" %}{% block title %}#{{ idea.id }} {{ idea.title }}{% endblock %}
+{% block content %}
+{% set steps = ['Entwurf', 'Review', 'Bewertung', 'Entscheidung', 'Umsetzung'] %}
+{% set pos = {'entwurf':0,'ueberarbeitung':0,'eingereicht':1,'in_bewertung':2,'zurueckgestellt':3,'abgelehnt':3,
+              'angenommen':3,'in_umsetzung':4,'umgesetzt':4}[idea.status] %}
+{# Sprungziel je Schritt: Formular, falls ich dort etwas tun kann, sonst die Ergebnisse; None = noch nichts zu sehen #}
+{% set targets = [
+  'beschreibung',
+  'review' if can.review else 'reviews' if reviews else None,
+  'bewertung' if can.evaluate else 'ergebnis' if evals else None,
+  'entscheidung' if can.decide else 'verlauf' if pos >= 3 else None,
+  'umsetzung' if (can.implement or pos == 4) else None,
+] %}
+<nav class="workflow" aria-label="Ablauf">
+  {% for label in steps %}
+    {% set cls = 'now' if loop.index0 == pos else 'done' if loop.index0 < pos else '' %}
+    {% if targets[loop.index0] %}<a class="{{ cls }}" href="#{{ targets[loop.index0] }}">{{ loop.index }}. {{ label }}</a>
+    {% else %}<span class="{{ cls }}" title="Für diesen Schritt gibt es noch keine Inhalte">{{ loop.index }}. {{ label }}</span>{% endif %}
+  {% endfor %}
+</nav>
+
+<h1>#{{ idea.id }} {{ idea.title }} <span class="badge {{ STATUS[idea.status][1] }}">{{ STATUS[idea.status][0] }}</span>
+  {% if overdue_days(idea) %}<span class="badge red" title="Bearbeitungsfrist {{ DEADLINES[idea.status] }} Tage">⏱ {{ overdue_days(idea) }} Tage überfällig</span>{% endif %}
+</h1>
+{% if campaign %}<p class="small">Beitrag zur Kampagne <a href="{{ url_for('index', kampagne=campaign.id) }}"><b>{{ campaign.title }}</b></a></p>{% endif %}
+
+<div class="grid g2">
+<div>
+  <div id="beschreibung" class="card section">
+    <p><b>{{ idea.summary }}</b></p>
+    <h3>Problem / Ausgangslage</h3><p>{{ idea.problem }}</p>
+    <h3>Lösungsidee</h3><p>{{ idea.solution }}</p>
+    <h3>Nutzen</h3><p>{{ idea.benefit }}</p>
+    {% if idea.risks %}<h3>Risiken & offene Fragen</h3><p>{{ idea.risks }}</p>{% endif %}
+    {% if can.edit %}
+    <div class="actions">
+      <a class="btn" href="{{ url_for('idea_edit', idea_id=idea.id) }}">{{ 'Überarbeiten & erneut einreichen' if idea.status == 'ueberarbeitung' else 'Bearbeiten / Einreichen' }}</a>
+      {% if idea.status == 'entwurf' %}
+      <form class="inline" method="post" action="{{ url_for('idea_delete', idea_id=idea.id) }}" onsubmit="return confirm('Entwurf endgültig löschen?')"><button class="btn danger">Entwurf löschen</button></form>
+      {% endif %}
+    </div>
+    {% elif can.withdraw %}
+    <div class="actions">
+      <form class="inline" method="post" action="{{ url_for('idea_withdraw', idea_id=idea.id) }}" onsubmit="return confirm('Einreichung zurückziehen? Die Idee wird wieder zum Entwurf, bis Sie sie erneut einreichen.')"><button class="btn secondary">Zurückziehen & bearbeiten</button></form>
+      <span class="small muted" style="align-self:center">Möglich, solange das Review noch nicht erfolgt ist.</span>
+    </div>
+    {% elif can.admin_edit %}
+    <div class="actions">
+      <a class="btn secondary" href="{{ url_for('idea_edit', idea_id=idea.id) }}">Bearbeiten (Innovationsmanagement)</a>
+      <span class="small muted" style="align-self:center">Der Status bleibt dabei unverändert.</span>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if reviews %}
+  <div id="reviews" class="card">
+    <h2>Reviews</h2>
+    {% for r in reviews %}
+      <p><span class="badge {{ {'freigegeben':'green','ueberarbeitung':'amber','abgelehnt':'red'}[r.decision] }}">{{ {'freigegeben':'Freigegeben','ueberarbeitung':'Überarbeitung','abgelehnt':'Abgelehnt'}[r.decision] }}</span>
+      {% if r.ip_flag %}<span class="badge violet" title="Mögliche Erfindung – Patentabteilung einbeziehen">§ Schutzrecht prüfen</span>{% endif %}
+      <span class="small muted">{{ r.reviewer_name }} · {{ r.created_at }}</span></p>
+      <p style="white-space:pre-wrap">{{ r.comment }}</p>
+      {% set done = (r.checks or '').split(',') %}
+      <ul class="checklist small">{% for k, label in REVIEW_CHECKS %}<li class="{{ 'ok' if k in done else 'no' }}">{{ label }}</li>{% endfor %}</ul>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if can.review %}
+  <form id="review" class="card" method="post" action="{{ url_for('idea_review', idea_id=idea.id) }}">
+    <h2>Review</h2>
+    {% if similar %}
+    <div class="flash warn small"><b>Ähnliche Ideen gefunden – bitte auf Dublette prüfen:</b>
+      <ul>{% for s in similar %}<li><a href="{{ url_for('idea_detail', idea_id=s.id) }}" target="_blank">#{{ s.id }} {{ s.title }}</a> ({{ s.similarity }} % Übereinstimmung)</li>{% endfor %}</ul></div>
+    {% endif %}
+    <b class="small">Prüfpunkte (für eine Freigabe alle erforderlich)</b>
+    {% for k, label in REVIEW_CHECKS %}<label class="check"><input type="checkbox" name="check_{{ k }}"> {{ label }}</label>{% endfor %}
+    <label class="check"><input type="checkbox" name="ip_flag"> <span>Mögliche Erfindung – <b>Patentabteilung informieren</b> (vor Veröffentlichung schützen)</span></label>
+    <div class="radio-row" style="margin-top:10px">
+      <label><input type="radio" name="decision" value="freigegeben" required> Zur Bewertung freigeben</label>
+      <label><input type="radio" name="decision" value="ueberarbeitung"> Überarbeitung anfordern</label>
+      <label><input type="radio" name="decision" value="abgelehnt"> Ablehnen</label>
+    </div>
+    <label>Begründung / Hinweise an Einreicher:in *</label>
+    <textarea name="comment" required></textarea>
+    <div class="actions"><button class="btn">Review speichern</button></div>
+  </form>
+  {% endif %}
+
+  {% if can.evaluate %}
+  <form id="bewertung" class="card" method="post" action="{{ url_for('idea_evaluate', idea_id=idea.id) }}">
+    <h2>{{ 'Meine Bewertung ändern' if my_eval else 'Bewertung abgeben' }}</h2>
+    <p class="muted small">Skala 1 (sehr schwach) bis 5 (sehr stark). Wählen Sie „k. A.“, wenn Sie ein Kriterium fachlich nicht beurteilen können – es wird dann aus Ihrer Bewertung herausgerechnet (mind. 4 Kriterien nötig). Die Einzelbewertungen anderer sehen Sie erst nach Abgabe Ihrer eigenen.</p>
+    {% for key, label, weight, question in CRITERIA %}
+    <div class="rating">
+      <b>{{ label }}</b> <span class="small muted">· Gewicht {{ (weight*100)|int }} %</span>
+      <div class="q">{{ question }}</div>
+      <div class="scale">
+        {% for v in range(1,6) %}<label><input type="radio" name="{{ key }}" value="{{ v }}" required {% if my_eval and my_eval[key] == v %}checked{% endif %}><span>{{ v }}</span></label>{% endfor %}
+        <label><input type="radio" name="{{ key }}" value="na" {% if my_eval and my_eval[key] is none %}checked{% endif %}><span class="na">k. A.</span></label>
+      </div>
+    </div>
+    {% endfor %}
+    <label>Kommentar</label>
+    <textarea name="comment">{{ my_eval.comment if my_eval else '' }}</textarea>
+    <div class="actions"><button class="btn">Bewertung speichern</button></div>
+  </form>
+  {% endif %}
+
+  {% if can.decide %}
+  <form id="entscheidung" class="card" method="post" action="{{ url_for('idea_decide', idea_id=idea.id) }}">
+    <h2>Entscheidung</h2>
+    <p class="muted small">{{ evals|length }} Bewertung(en) liegen vor{% if total is not none %}, Gesamtscore {{ '%.2f'|format(total) }}{% endif %} · {{ supporters|length }} Unterstützung(en). Empfehlung: mindestens 2 Bewertungen abwarten.</p>
+    {% if ko_flag %}<p class="flash error small">K.-o.-Hinweis: Mindestens eine Bewertung stuft „Sicherheit & Zulassung“ mit 1 ein. Bitte vor einer Annahme klären.</p>{% endif %}
+    <div class="radio-row">
+      <label><input type="radio" name="decision" value="angenommen" required> Annehmen</label>
+      <label><input type="radio" name="decision" value="zurueckgestellt"> Zurückstellen</label>
+      <label><input type="radio" name="decision" value="abgelehnt"> Ablehnen</label>
+    </div>
+    <label>Begründung * <span class="hint">– wird der Einreicherin / dem Einreicher angezeigt</span></label>
+    <textarea name="comment" required></textarea>
+    <div class="actions"><button class="btn">Entscheidung speichern</button></div>
+  </form>
+  {% endif %}
+
+  {% if can.implement %}
+  <form id="umsetzung" class="card" method="post" action="{{ url_for('idea_implement', idea_id=idea.id) }}">
+    <h2>Umsetzung starten</h2>
+    <p class="muted small">Die Idee wird mit ihrer gesamten Historie in die Umsetzung übergeben. Die verantwortliche Person sieht sie in ihren Aufgaben.</p>
+    <label>Verantwortlich *</label>
+    <select name="owner_id" required><option value="">– bitte wählen –</option>
+      {% for u in users %}<option value="{{ u.id }}">{{ u.name }} · {{ u.department }}</option>{% endfor %}</select>
+    <label>Auftrag / nächste Schritte</label>
+    <textarea name="note" placeholder="z. B. Machbarkeitsstudie bis Q2, Budget 150 T€, Anbindung an Projekt XY"></textarea>
+    <div class="actions"><button class="btn">Umsetzung starten</button></div>
+  </form>
+  {% elif idea.status in ('in_umsetzung', 'umgesetzt') %}
+  <div id="umsetzung" class="card">
+    <h2>Umsetzung</h2>
+    <p>Verantwortlich: <b>{{ impl_owner.name if impl_owner else '–' }}</b>{% if impl_owner %} <span class="muted small">· {{ impl_owner.department }}</span>{% endif %}</p>
+    {% if idea.impl_note %}<p class="small" style="white-space:pre-wrap">{{ idea.impl_note }}</p>{% endif %}
+    {% if can.complete %}
+    <form method="post" action="{{ url_for('idea_complete', idea_id=idea.id) }}">
+      <label>Ergebnis der Umsetzung *</label>
+      <textarea name="result" required placeholder="Was wurde umgesetzt, welcher Nutzen ist eingetreten?"></textarea>
+      <div class="actions"><button class="btn">Als umgesetzt markieren</button></div>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if can.comment %}
+  <div id="diskussion" class="card">
+    <h2>Diskussion <span class="muted small">({{ comments|length }})</span></h2>
+    {% for c in comments %}
+      <div class="comment"><b>{{ c.user_name }}</b> <span class="muted small">· {{ c.department }} · {{ c.created_at }}</span><p>{{ c.text }}</p></div>
+    {% else %}<p class="muted small">Noch keine Beiträge. Ergänzungen, Erfahrungen und Fragen helfen, die Idee weiterzuentwickeln.</p>{% endfor %}
+    <form method="post" action="{{ url_for('idea_comment', idea_id=idea.id) }}">
+      <textarea name="text" required placeholder="Kommentar schreiben …" style="min-height:60px"></textarea>
+      <div class="actions"><button class="btn secondary">Kommentieren</button></div>
+    </form>
+  </div>
+  {% endif %}
+</div>
+
+<div>
+  {% if idea.status != 'entwurf' %}
+  <div class="card support">
+    <div><b style="font-size:22px">{{ supporters|length }}</b> <span class="muted small">Unterstützung(en)</span></div>
+    {% if can.support %}
+    <form method="post" action="{{ url_for('idea_support', idea_id=idea.id) }}">
+      <button class="btn {{ 'secondary' if i_support else '' }}">{{ '✓ Unterstützt' if i_support else '👍 Unterstützen' }}</button>
+    </form>
+    {% endif %}
+    {% if supporters %}<p class="small muted" style="margin:8px 0 0">{{ supporters|map(attribute='name')|join(', ') }}</p>{% endif %}
+    <p class="small muted" style="margin:6px 0 0">Signal aus der Belegschaft – fließt nicht in den Experten-Score ein.</p>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <dl class="meta">
+      <dt>Einreicher:in</dt><dd>{{ idea.author_name }}<br><span class="small muted">{{ idea.author_department }}</span></dd>
+      <dt>Kategorie</dt><dd>{{ idea.category }}</dd>
+      <dt>Reifegrad</dt><dd>{% if idea.trl %}TRL {{ idea.trl }} <span class="small muted">· {{ TRL[idea.trl] }}</span>{% else %}–{% endif %}</dd>
+      <dt>Zeithorizont</dt><dd>{{ idea.horizon or '–' }}</dd>
+      <dt>Aufwand</dt><dd>{{ idea.effort or '–' }}</dd>
+      <dt>Eingereicht</dt><dd>{{ idea.submitted_at or '–' }}</dd>
+      <dt>Sichtbar für</dt><dd>{% if idea.visibility == 'alle' %}Alle Mitarbeitenden{% else %}🔒
+        {% for c in acc_circles %}<span class="badge violet" title="Benutzerkreis">{{ c.name }}</span> {% endfor %}
+        {% for u in acc_users %}<span class="badge grey">{{ u.name }}</span> {% endfor %}
+        <br><span class="small muted">+ Einreicher:in und Innovationsmanagement</span>{% endif %}</dd>
+    </dl>
+  </div>
+
+  {% if evals %}
+  <div id="ergebnis" class="card">
+    <h2>Bewertung</h2>
+    <div class="score-big">{{ '%.2f'|format(total) }} <small>/ 5 · {{ evals|length }} Bewertung(en)</small></div>
+    {% if show_eval_details %}
+      {% for key, label, weight, _ in CRITERIA %}
+      <div class="crit-row"><span class="small">{{ label }} <span class="muted">({{ (weight*100)|int }} %)</span>
+          {% if spread[key] >= 3 %}<span class="badge amber" title="Bewertungen liegen weit auseinander – Diskussion empfohlen">uneinig</span>{% endif %}</span>
+        <span class="small num" style="text-align:right">{{ '%.1f'|format(per_criterion[key]) if per_criterion[key] is not none else 'k. A.' }}</span>
+        <div class="bar"><i style="width:{{ (per_criterion[key] or 0)/5*100 }}%"></i></div></div>
+      {% endfor %}
+      {% if ko_flag %}<p class="small" style="color:var(--red)">⚠ K.-o.-Hinweis bei Sicherheit & Zulassung</p>{% endif %}
+      <h3>Einzelbewertungen</h3>
+      {% for e in evals %}
+        <p class="small"><b>{{ e.evaluator_name }}</b> <span class="muted">({{ e.evaluator_department }})</span> – {{ '%.2f'|format(weighted_score(e)) }}
+        {% if e.comment %}<br><span class="muted">„{{ e.comment }}"</span>{% endif %}</p>
+      {% endfor %}
+    {% else %}
+      <p class="small muted">Details werden nach Abgabe Ihrer eigenen Bewertung bzw. nach der Entscheidung sichtbar.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if similar and not can.review %}
+  <div class="card">
+    <h2>Ähnliche Ideen</h2>
+    <ul class="small">{% for s in similar %}<li><a href="{{ url_for('idea_detail', idea_id=s.id) }}">#{{ s.id }} {{ s.title }}</a> <span class="muted">· {{ STATUS[s.status][0] }}</span></li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <div id="verlauf" class="card">
+    <h2>Verlauf</h2>
+    <ul class="timeline">
+      {% for h in history %}<li><b>{{ h.action }}</b><br><span class="muted">{{ h.user_name }} · {{ h.created_at }}</span>{% if h.note %}<br>{{ h.note }}{% endif %}</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+</div>
+{% endblock %}

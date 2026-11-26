@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Ideenportal{% endblock %} · Ideenportal Produktinnovation</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <div class="topbar">
+    <a class="brand" href="{{ url_for('index') }}">🚀 Ideenportal Produktinnovation</a>
+    {% if g.user %}
+    <div class="user"><span>{{ g.user.name }} · {{ ROLES[g.user.role] }}</span><a href="{{ url_for('logout') }}">Benutzer wechseln</a></div>
+    {% endif %}
+  </div>
+  {% if g.user %}
+  {# aktiven Menüpunkt anhand der aufgerufenen Seite markieren #}
+  {% set ep = request.endpoint %}
+  {% set ranking = ep == 'index' and request.args.get('sort') == 'score' %}
+  <nav class="mainnav">
+    <a href="{{ url_for('index') }}" class="{{ 'active' if ep in ('index', 'idea_detail', 'idea_edit') and not ranking }}">Übersicht</a>
+    <a href="{{ url_for('idea_new') }}" class="{{ 'active' if ep == 'idea_new' }}">Idee einreichen</a>
+    <a href="{{ url_for('index', sort='score') }}" class="{{ 'active' if ranking }}">Ranking</a>
+    <a href="{{ url_for('campaigns') }}" class="{{ 'active' if ep == 'campaigns' }}">Kampagnen</a>
+    <a href="{{ url_for('circles') }}" class="{{ 'active' if ep == 'circles' }}">Benutzerkreise</a>
+    {% if is_admin() %}
+    <a href="{{ url_for('kpis') }}" class="{{ 'active' if ep == 'kpis' }}">Kennzahlen</a>
+    <a href="{{ url_for('export_csv') }}">CSV-Export</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+</header>
+<main>
+  {% for cat, msg in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+</body>
+</html>

@@ -1,0 +1,112 @@
+{% extends "base.html" %}{% block title %}{{ 'Neue Idee' if new else 'Idee bearbeiten' }}{% endblock %}
+{% block content %}
+<h1>{{ 'Neue Idee einreichen' if new else 'Idee bearbeiten' }}</h1>
+<form method="post" class="card">
+  {% set author_mode = new or author_mode %}
+  {% if author_mode %}
+  <p class="muted small">Pflichtfelder sind mit * markiert. Sie können jederzeit als Entwurf speichern; zum Einreichen müssen alle Pflichtfelder ausgefüllt sein.</p>
+  {% else %}
+  <p class="flash ok small">Sie bearbeiten diese Idee als Innovationsmanagement. Status, Reviews und Bewertungen bleiben unverändert; die Änderung wird im Verlauf vermerkt.</p>
+  {% endif %}
+
+  {% if campaigns %}
+  <label>Kampagne <span class="hint">– optional: Beitrag zu einer laufenden Ideenkampagne</span></label>
+  {% set sel_c = idea.campaign_id or (request.args.get('kampagne')|int if request.args.get('kampagne') else None) %}
+  <select name="campaign_id"><option value="">– freie Idee, keiner Kampagne zugeordnet –</option>
+    {% for c in campaigns %}<option value="{{ c.id }}" {% if c.id == sel_c %}selected{% endif %}>{{ c.title }}{% if c.deadline %} (bis {{ c.deadline }}){% endif %}</option>{% endfor %}</select>
+  {% endif %}
+
+  <label>Titel *</label>
+  <input type="text" name="title" id="f-title" maxlength="120" value="{{ idea.title or '' }}" required>
+  <div id="similar-box" class="flash warn small" hidden></div>
+
+  <label>Kurzbeschreibung * <span class="hint">– ein bis zwei Sätze, worum es geht</span></label>
+  <textarea name="summary" id="f-summary" rows="2" style="min-height:60px">{{ idea.summary or '' }}</textarea>
+
+  <div class="grid g4">
+    <div><label>Kategorie *</label>
+      <select name="category"><option value="">– bitte wählen –</option>
+      {% for c in CATEGORIES %}<option {% if c == idea.category %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+    <div><label>Zeithorizont</label>
+      <select name="horizon"><option value="">– unbekannt –</option>
+      {% for h in HORIZONS %}<option {% if h == idea.horizon %}selected{% endif %}>{{ h }}</option>{% endfor %}</select></div>
+    <div><label>Reifegrad (TRL) <a class="hint" href="https://de.wikipedia.org/wiki/Technology_Readiness_Level" target="_blank" rel="noopener">?</a></label>
+      <select name="trl"><option value="">– unbekannt –</option>
+      {% for n, label in TRL.items() %}<option value="{{ n }}" {% if idea.trl == n %}selected{% endif %}>TRL {{ n }} – {{ label }}</option>{% endfor %}</select></div>
+    <div><label>Geschätzter Aufwand</label>
+      <select name="effort"><option value="">– unbekannt –</option>
+      {% for e in EFFORTS %}<option {% if e == idea.effort %}selected{% endif %}>{{ e }}</option>{% endfor %}</select></div>
+  </div>
+
+  <label>Problem / Ausgangslage * <span class="hint">– welches Problem oder welche Chance adressiert die Idee? Gerne mit Zahlen.</span></label>
+  <textarea name="problem">{{ idea.problem or '' }}</textarea>
+
+  <label>Lösungsidee * <span class="hint">– wie funktioniert die Lösung? Was ist neu?</span></label>
+  <textarea name="solution" rows="5">{{ idea.solution or '' }}</textarea>
+
+  <label>Nutzen * <span class="hint">– für Kunden, Kosten, Qualität, Zeit, Nachhaltigkeit …</span></label>
+  <textarea name="benefit">{{ idea.benefit or '' }}</textarea>
+
+  <label>Risiken & offene Fragen <span class="hint">– technisch, Sicherheit, Zulassung, Exportkontrolle …</span></label>
+  <textarea name="risks">{{ idea.risks or '' }}</textarea>
+
+  <fieldset class="visibility">
+    <legend>Sichtbarkeit</legend>
+    <div class="radio-row">
+      <label><input type="radio" name="visibility" value="alle" {% if access.visibility == 'alle' %}checked{% endif %}> Alle Mitarbeitenden</label>
+      <label><input type="radio" name="visibility" value="eingeschraenkt" {% if access.visibility == 'eingeschraenkt' %}checked{% endif %}> 🔒 Nur ausgewählter Benutzerkreis</label>
+    </div>
+    <div class="vis-detail">
+      <p class="small muted">Einreicher:in und Innovationsmanagement sehen die Idee immer. Damit Review und Bewertung im Kreis stattfinden können, sollte er Personen mit Reviewer- und Bewerter-Rolle enthalten.</p>
+      <div class="grid g2b">
+        <div>
+          <b class="small">Benutzerkreise</b> <a class="small" href="{{ url_for('circles') }}" target="_blank">verwalten ↗</a>
+          {% for c in all_circles %}
+          <label class="check"><input type="checkbox" name="circle_ids" value="{{ c.id }}" {% if c.id in access.circle_ids %}checked{% endif %}> {{ c.name }} <span class="muted small">({{ c.n }} Personen)</span></label>
+          {% else %}<p class="small muted">Noch keine Kreise angelegt.</p>{% endfor %}
+        </div>
+        <div>
+          <b class="small">Einzelne Personen</b>
+          {% for u in all_users %}
+          <label class="check"><input type="checkbox" name="user_ids" value="{{ u.id }}" {% if u.id in access.user_ids %}checked{% endif %}> {{ u.name }} <span class="muted small">· {{ u.department }} · {{ ROLES[u.role] }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </fieldset>
+
+  <div class="actions">
+    {% if author_mode %}
+    <button class="btn" name="action" value="submit">Zur Prüfung einreichen</button>
+    <button class="btn secondary" name="action" value="draft" formnovalidate>Als Entwurf speichern</button>
+    {% else %}
+    <button class="btn" name="action" value="save">Änderungen speichern</button>
+    {% endif %}
+    <a class="btn secondary" href="{{ url_for('idea_detail', idea_id=idea.id) if not new else url_for('index') }}">Abbrechen</a>
+  </div>
+</form>
+<script>
+// Dublettenerkennung: ähnliche Ideen anzeigen, während der Titel getippt wird
+(function () {
+  const t = document.getElementById('f-title'), sm = document.getElementById('f-summary'),
+        box = document.getElementById('similar-box'), exclude = '{{ idea.id or '' }}';
+  let timer;
+  function check() {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      if (t.value.trim().length < 5) { box.hidden = true; return; }
+      const q = new URLSearchParams({title: t.value, summary: sm.value, exclude});
+      try {
+        const hits = await (await fetch('{{ url_for("api_similar") }}?' + q)).json();
+        if (!hits.length) { box.hidden = true; return; }
+        box.innerHTML = '<b>Gibt es das schon?</b> Ähnliche Ideen:<ul>' + hits.map(h =>
+          `<li><a href="${h.url}" target="_blank">#${h.id} ${h.title.replace(/</g,'&lt;')}</a> · ${h.status} (${h.similarity} %)</li>`).join('') +
+          '</ul>Wenn Ihre Idee eine bestehende ergänzt, kommentieren oder unterstützen Sie diese gern stattdessen.';
+        box.hidden = false;
+      } catch (e) { box.hidden = true; }
+    }, 400);
+  }
+  t.addEventListener('input', check); sm.addEventListener('input', check); check();
+})();
+</script>
+{% endblock %}

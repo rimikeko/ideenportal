@@ -1,0 +1,70 @@
+# Baut die Windows-.exe und veröffentlicht sie als GitHub-Release.
+# Auslöser: ein Tag wie v0.1.0 pushen  (git tag v0.1.0 && git push origin v0.1.0)
+# oder manuell unter "Actions" -> "Windows-Release" -> "Run workflow" (dann nur als Artefakt).
+name: Windows-Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Abhängigkeiten installieren
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Tests
+        run: python tests/test_flow.py
+
+      - name: .exe bauen
+        run: pyinstaller --noconfirm ideenportal.spec
+
+      - name: .exe kurz starten und prüfen
+        shell: pwsh
+        run: |
+          $env:IDEEN_NO_BROWSER = "1"; $env:PORT = "5099"
+          New-Item -ItemType Directory -Force smoke | Out-Null
+          Copy-Item dist/Ideenportal.exe smoke/
+          $p = Start-Process -FilePath smoke/Ideenportal.exe -WorkingDirectory smoke -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:5099/login; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch {}
+            Start-Sleep -Milliseconds 500
+          }
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok) { throw "Die .exe hat nicht geantwortet" }
+          if (-not (Test-Path smoke/ideen.db)) { throw "Datenbank wurde nicht angelegt" }
+          Write-Host "Smoke-Test ok"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ideenportal-windows
+          path: dist/Ideenportal.exe
+
+      - name: Release veröffentlichen
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Ideenportal.exe
+          body: |
+            **Download:** `Ideenportal.exe` unten unter *Assets* herunterladen und per Doppelklick starten.
+
+            - Es öffnet sich ein Konsolenfenster und danach automatisch der Browser mit dem Ideenportal.
+            - Zum Beenden das Konsolenfenster schließen.
+            - Die Daten (`ideen.db`) werden neben der .exe gespeichert. Am besten die .exe in einen eigenen Ordner legen.
+            - Windows SmartScreen warnt beim ersten Start, weil die Datei nicht signiert ist: „Weitere Informationen“ → „Trotzdem ausführen“.
+
+            Prototyp: Anmeldung über Demo-Benutzer:innen, ohne Passwort.

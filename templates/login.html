@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% block title %}Anmelden{% endblock %}
+{% block content %}
+<div class="card" style="max-width:560px;margin:40px auto">
+  <h1>Anmelden</h1>
+  <p class="muted small">Prototyp: Wählen Sie einen Demo-Benutzer. Im Produktivbetrieb erfolgt die Anmeldung per Single Sign-on (z.&nbsp;B. Entra ID / SAML), Rollen kommen aus dem Verzeichnisdienst.</p>
+  <form method="post" class="users">
+    {% for u in users %}
+    <button name="user_id" value="{{ u.id }}"><span><b>{{ u.name }}</b><br><span class="muted small">{{ u.department }}</span></span><span class="badge blue">{{ ROLES[u.role] }}</span></button>
+    {% endfor %}
+  </form>
+</div>
+{% endblock %}

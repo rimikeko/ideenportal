@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+# lokale Laufzeitdaten
+ideen.db
+ideenportal.key
+.DS_Store
+.claude/

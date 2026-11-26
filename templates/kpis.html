@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block title %}Kennzahlen{% endblock %}
+{% block content %}
+<h1>Kennzahlen Ideenmanagement</h1>
+<div class="stats">
+  <div class="stat"><b>{{ stats.submitted }}</b><span>Eingereichte Ideen</span></div>
+  <div class="stat"><b>{{ stats.participation }} %</b><span>Beteiligung ({{ stats.authors }} von {{ stats.users }} Personen)</span></div>
+  <div class="stat"><b>{{ stats.avg_review_days if stats.avg_review_days is not none else '–' }}</b><span>Ø Tage bis zum Review (Ziel ≤ {{ DEADLINES.eingereicht }})</span></div>
+  <div class="stat"><b>{{ stats.acceptance ~ ' %' if stats.acceptance is not none else '–' }}</b><span>Annahmequote der entschiedenen Ideen</span></div>
+  <div class="stat"><b>{{ stats.implemented }}</b><span>Umgesetzt</span></div>
+  <div class="stat"><b>{{ stats.ip }}</b><span>Mögliche Erfindungen gemeldet</span></div>
+</div>
+
+<div class="grid g2b">
+  <div class="card">
+    <h2>Ideen nach Bearbeitungsstand</h2>
+    {% set mx = [by_status.values()|max, 1]|max %}
+    {% for k, n in by_status.items() %}
+    <div class="crit-row"><span class="small">{{ STATUS[k][0] }}</span><span class="small num" style="text-align:right">{{ n }}</span>
+      <div class="bar"><i style="width:{{ n / mx * 100 }}%"></i></div></div>
+    {% endfor %}
+  </div>
+  <div class="card">
+    <h2>Ideen nach Kategorie</h2>
+    {% set mx = [by_cat.values()|max, 1]|max %}
+    {% for c, n in by_cat.items() %}
+    <div class="crit-row"><span class="small">{{ c }}</span><span class="small num" style="text-align:right">{{ n }}</span>
+      <div class="bar"><i style="width:{{ n / mx * 100 }}%"></i></div></div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Überfällige Ideen</h2>
+  <p class="small muted">Bearbeitungsfristen: Review {{ DEADLINES.eingereicht }} Tage, Bewertung {{ DEADLINES.in_bewertung }} Tage, Start der Umsetzung {{ DEADLINES.angenommen }} Tage. Schnelle, sichtbare Rückmeldung ist der wichtigste Treiber für Beteiligung.</p>
+  {% if overdue %}
+  <table><thead><tr><th>Idee</th><th>Status</th><th class="num">überfällig</th></tr></thead><tbody>
+  {% for i in overdue %}<tr><td><a href="{{ url_for('idea_detail', idea_id=i.id) }}">#{{ i.id }} {{ i.title }}</a></td><td>{{ STATUS[i.status][0] }}</td><td class="num">{{ i.overdue }} Tage</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p>✓ Keine überfälligen Ideen.</p>{% endif %}
+</div>
+{% endblock %}

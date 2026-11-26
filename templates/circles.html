@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% block title %}Benutzerkreise{% endblock %}
+{% block content %}
+<h1>Benutzerkreise</h1>
+<p class="muted">Ein Benutzerkreis ist eine benannte Gruppe von Personen. Beim Einreichen einer Idee kann man festlegen, dass nur bestimmte Kreise (und/oder einzelne Personen) die Idee sehen. Kreise ändern oder löschen dürfen nur, wer sie angelegt hat, und das Innovationsmanagement.</p>
+
+{% for c in circles %}
+<details class="card circle">
+  <summary><b>{{ c.name }}</b> <span class="muted small">· {{ members.get(c.id, [])|length }} Personen · angelegt von {{ c.creator_name }}</span>
+    {% if c.description %}<br><span class="small muted">{{ c.description }}</span>{% endif %}
+    <div class="small" style="margin-top:4px">{% for m in members.get(c.id, []) %}<span class="badge grey">{{ m.name }}</span> {% endfor %}</div>
+  </summary>
+  {% if can_manage(c) %}
+  {% set mids = members.get(c.id, [])|map(attribute='id')|list %}
+  <form method="post" action="{{ url_for('circle_update', circle_id=c.id) }}">
+    <label>Name</label><input type="text" name="name" value="{{ c.name }}" required>
+    <label>Beschreibung</label><input type="text" name="description" value="{{ c.description or '' }}">
+    <label>Mitglieder</label>
+    {% for u in users %}<label class="check"><input type="checkbox" name="member_ids" value="{{ u.id }}" {% if u.id in mids %}checked{% endif %}> {{ u.name }} <span class="muted small">· {{ u.department }} · {{ ROLES[u.role] }}</span></label>{% endfor %}
+    <div class="actions"><button class="btn">Speichern</button>
+      <button class="btn danger" formaction="{{ url_for('circle_delete', circle_id=c.id) }}" onclick="return confirm('Benutzerkreis löschen?')">Löschen</button></div>
+  </form>
+  {% else %}<p class="small muted">Nur {{ c.creator_name }} oder das Innovationsmanagement können diesen Kreis ändern.</p>{% endif %}
+</details>
+{% else %}<p class="muted">Noch keine Benutzerkreise vorhanden.</p>{% endfor %}
+
+<form method="post" class="card">
+  <h2>Neuen Benutzerkreis anlegen</h2>
+  <label>Name *</label><input type="text" name="name" required placeholder="z. B. Projektteam Oberstufe">
+  <label>Beschreibung</label><input type="text" name="description">
+  <label>Mitglieder *</label>
+  {% for u in users %}<label class="check"><input type="checkbox" name="member_ids" value="{{ u.id }}" {% if u.id == g.user.id %}checked{% endif %}> {{ u.name }} <span class="muted small">· {{ u.department }} · {{ ROLES[u.role] }}</span></label>{% endfor %}
+  <div class="actions"><button class="btn">Anlegen</button></div>
+</form>
+{% endblock %}
